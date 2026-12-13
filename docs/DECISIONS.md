@@ -18,6 +18,7 @@
 - A provider-neutral `ChatProvider` contract.
 - An OpenAI-compatible adapter as the first protocol adapter.
 - Explicit allow/ask/deny tool permissions; default deny.
+- Strict Ajv-backed JSON Schema validation at the ToolRegistry boundary; schemas compile at registration and arguments validate before handler execution.
 
 These are implementation choices for the initial slice, not irreversible product decisions.
 

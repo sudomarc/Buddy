@@ -5,4 +5,9 @@ export * from "./memory/types.js";
 export * from "./providers/openai-compatible.js";
 export * from "./providers/types.js";
 export * from "./security/policy.js";
+export {
+  ToolArgumentValidationError,
+  ToolSchemaError,
+  type ToolArgumentIssue,
+} from "./tools/schema.js";
 export * from "./tools/types.js";

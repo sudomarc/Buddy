@@ -18,7 +18,7 @@ The shared TypeScript ComputerController is the boundary between the agent and a
 - computer_list_windows
 - computer_focus_window
 
-All tools are marked sensitive. The existing permission policy defaults to deny. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
+All tools are marked sensitive. The existing permission policy defaults to deny. Their declared JSON Schemas are compiled when registered, and model-generated arguments are rejected by schema validation and computer-specific checks before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
 
 ## Required native-host properties
 
