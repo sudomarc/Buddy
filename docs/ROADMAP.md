@@ -1,36 +1,54 @@
 # Roadmap
 
+The roadmap separates core contracts from end-to-end desktop automation. A milestone is complete only when its acceptance criteria are implemented and verified; interface contracts alone do not count as working OS control.
+
 ## Milestone 0 — Core contracts (in progress)
 
-- [x] Provider interface.
-- [x] OpenAI-compatible model listing and chat completion.
-- [x] Agent tool loop with a bounded number of steps.
-- [x] Tool registry and default-deny permission policy.
-- [x] User-scoped memory contract and in-memory implementation.
-- [x] Automated tests for provider parsing, memory isolation and permission enforcement.
-- [ ] Tool argument JSON Schema validation.
-- [ ] Durable encrypted memory implementation.
-- [ ] Secure API-key storage.
+- [x] Provider interface and OpenAI-compatible model/chat adapter.
+- [x] Bounded agent tool loop and default-deny permission policy.
+- [x] User-scoped memory contract and in-memory prototype.
+- [x] Computer-control interface and validated tool definitions.
+- [ ] General tool argument JSON Schema validation.
+- [ ] Durable encrypted memory and secure API-key storage.
 
-## Milestone 1 — First usable desktop vertical slice
+## Milestone 1 — Desktop foundation
 
 - [ ] Desktop shell and chat interface.
-- [ ] Provider settings and secure API-key entry.
-- [ ] Model list and model selection.
+- [ ] Provider settings, model discovery and secure API-key entry.
 - [ ] Memory inspection/edit/delete UI.
-- [ ] One read-only local tool with enforced permissions.
-- [ ] User-visible activity log and cancellation.
+- [ ] User-visible activity log, task cancellation and global stop control.
+- [ ] OS permission onboarding and per-tool permission settings.
 
-## Milestone 2 — Desktop actions
+## Milestone 2 — Native Computer Use
 
-- [ ] Browser integration.
-- [ ] File operations in explicitly allowed folders.
-- [ ] Confirmation flow for sensitive/destructive actions.
+- [ ] Real screen capture on the first supported desktop OS.
+- [ ] Pointer movement, clicks, double-click, drag and scroll.
+- [ ] Keyboard typing and shortcuts.
+- [ ] Window enumeration and focus control.
+- [ ] Display/window bounds, cancellation and visible emergency stop.
+- [ ] Vision-capable provider message types and image transport.
+- [ ] Screenshot-to-model visual reasoning and model-generated action loops.
+- [ ] Controlled desktop integration tests.
+
+## Milestone 3 — Desktop agent workflows
+
+- [ ] Browser and scoped filesystem integrations.
+- [ ] Multi-step computer-use planning with result verification.
+- [ ] Confirmation flow for sensitive or destructive actions.
 - [ ] Local scheduler and restart recovery.
+- [ ] Recovery from stale windows, timeouts and interrupted actions.
 
-## Milestone 3 — Mobile
+## Milestone 4 — Mobile companion
 
 - [ ] Mobile chat and memory controls.
 - [ ] Voice and native capabilities where supported.
 - [ ] Secure pairing with desktop.
+- [ ] Mobile-to-desktop task delegation while desktop is reachable.
 - [ ] Optional synchronization design.
+
+## Milestone 5 — Hardening and distribution
+
+- [ ] Security review of native computer-control boundaries.
+- [ ] Cross-platform test matrix.
+- [ ] Installer, signing and update strategy.
+- [ ] Performance, accessibility and reliability testing.
