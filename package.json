@@ -1,0 +1,21 @@
+{
+  "name": "buddy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A personal, BYOK AI agent with local-first execution.",
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p packages/core/tsconfig.json",
+    "build": "tsc -p packages/core/tsconfig.json",
+    "test": "npm run build && node --test packages/core/tests/*.test.mjs",
+    "demo": "npm run build && node packages/core/examples/core-demo.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  }
+}
