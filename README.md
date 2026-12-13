@@ -2,18 +2,13 @@
 
 **Your AI. Your Models. Your Rules.**
 
-BUDDY is a personal AI agent designed around Bring Your Own Key (BYOK), interchangeable model providers, user-controlled memory, and permissioned local tools. It is an independent project and is not part of CHAD.
+BUDDY is an independent personal AI agent built around Bring Your Own Key (BYOK), interchangeable model providers, user-controlled memory and permissioned local tools. It is not part of CHAD.
 
-## Project status
+## Current project status
 
-This repository currently contains the first TypeScript core slice:
+The TypeScript core currently includes provider contracts, an OpenAI-compatible adapter, a bounded agent/tool loop, default-deny permissions, a volatile memory prototype, and a ComputerController contract with validated computer-use tool definitions.
 
-- provider contracts and an OpenAI-compatible HTTP adapter;
-- a provider-neutral agent tool loop;
-- explicit tool permission decisions;
-- a memory-store contract and in-memory implementation for tests/prototyping.
-
-This is not yet a complete desktop or mobile application. Durable encrypted memory, secure API-key storage, UI, platform integrations, and additional provider adapters remain future work.
+The computer-control contract covers screen capture, pointer movement, clicks, drag, scroll, keyboard entry and window focus/listing. It does not yet control a real OS desktop: native Windows/macOS/Linux drivers, desktop UI, vision transport, durable memory and secure credential storage remain future work.
 
 ## Requirements
 
@@ -22,21 +17,18 @@ This is not yet a complete desktop or mobile application. Durable encrypted memo
 
 ## Commands
 
-```bash
-npm install
-npm run typecheck
-npm test
-```
-
-`npm test` compiles the core and runs its Node.js test suite.
+- Install: npm install
+- Typecheck: npm run typecheck
+- Tests: npm test
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Confirmed decisions and proposals](docs/DECISIONS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Engineering rules](AGENTS.md)
+- Architecture: docs/ARCHITECTURE.md
+- Decisions: docs/DECISIONS.md
+- Roadmap: docs/ROADMAP.md
+- Delivery milestones: docs/MILESTONES.md
+- Engineering rules: AGENTS.md
 
-## Security note
+## Security
 
-Do not put real API keys in source files, test fixtures, logs, or committed environment files. The adapter accepts a key at runtime; this initial slice does not implement secure credential persistence.
+Never commit API keys, tokens, personal data or real user data. Computer tools are sensitive and default to deny. Native host implementations must enforce OS permissions, cancellation and an emergency stop.
