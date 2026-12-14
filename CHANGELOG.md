@@ -3,6 +3,25 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.1.2 — 2026-12-14
+
+- **Product site identity**: the page now uses the CARBONE design language — warm
+  paper `#f7f3e8` with near-black ink, forest green as the structural accent and the
+  bright mineral green as punctuation, square geometry with frank borders and offset
+  hard shadows, Space Grotesk for display and Inter for reading. Light and dark
+  themes are designed separately, not inverted.
+- **Typography**: Space Grotesk and Inter are self-hosted (latin subset, woff2, OFL
+  licence committed) so the page makes no third-party font requests.
+- **Site verification**: `scripts/verify-site.mjs` now computes WCAG contrast for
+  every CARBONE token pair in both themes (floor 4.5:1), checks document language,
+  heading order and the presence of the identity tokens. New
+  `scripts/verify-links.mjs` fetches every external link and fails on a dead
+  destination; both run in `npm run site:build` and in CI.
+- **Reproducible site metadata**: `sitemap.xml` lastmod comes from
+  `SOURCE_DATE_EPOCH` (tag commit epoch), matching the Debian build.
+- **Docs**: the decision log records the reversal of the earlier "independent of
+  CHAD" brand statement.
+
 ## 0.1.1 — 2026-12-14
 
 - **Product site**: the APT-enabled page now documents the direct `.deb` download,

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readConsistentVersion, toDebianVersion } from "./lib/version.mjs";
 import { renderSiteHtml } from "./lib/site.mjs";
+import { execSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteOut = process.env.SITE_OUT ?? join(root, "site");
@@ -61,6 +62,11 @@ if (aptEnabledRequested) {
 
 await rm(siteOut, { recursive: true, force: true });
 await mkdir(join(siteOut, "downloads"), { recursive: true });
+await mkdir(join(siteOut, "assets"), { recursive: true });
+
+// Self-hosted CARBONE webfonts: same origin, no third-party requests.
+await cp(join(root, "packaging", "site", "fonts.css"), join(siteOut, "assets", "fonts.css"));
+await cp(join(root, "packaging", "site", "fonts"), join(siteOut, "assets", "fonts"), { recursive: true });
 
 if (debFile !== undefined) {
   await cp(debPath, join(siteOut, "downloads", debFile));
@@ -85,15 +91,23 @@ const html = renderSiteHtml({
 await writeFile(join(siteOut, "index.html"), html);
 
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="BUDDY">
-  <rect width="64" height="64" rx="15" fill="#0f1419"/>
-  <path d="M18 20h14a9 9 0 0 1 0 18H18zm0 18h16a8 8 0 0 1 0 16H18z" fill="#7ee0b8"/>
-  <circle cx="46" cy="26" r="4" fill="#f4cc83"/>
+  <rect width="64" height="64" fill="#f7f3e8"/>
+  <rect x="3" y="3" width="58" height="58" fill="none" stroke="#111111" stroke-width="4"/>
+  <path d="M18 20h13a8.5 8.5 0 0 1 0 17H18zm0 17h15a8 8 0 0 1 0 16H18z" fill="#111111"/>
+  <rect x="42" y="22" width="8" height="8" fill="#b8e56a" stroke="#111111" stroke-width="2"/>
 </svg>
 `;
 await writeFile(join(siteOut, "favicon.svg"), favicon);
 await writeFile(join(siteOut, ".nojekyll"), "");
 
-const lastmod = new Date(Number(process.env.SOURCE_DATE_EPOCH ?? 0) * 1000 || Date.now()).toISOString().slice(0, 10);
+// Reproducible metadata: prefer the tagged commit timestamp, like the Debian
+// build, so rendering the same release twice produces identical bytes.
+const sourceDateEpoch = Number(process.env.SOURCE_DATE_EPOCH ?? 0)
+  || Number(process.env.GITHUB_SHA_EPOCH ?? 0)
+  || Number(execSync("git log -1 --pretty=%ct", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || 0);
+const lastmod = new Date((sourceDateEpoch || Math.floor(Date.now() / 1000)) * 1000)
+  .toISOString()
+  .slice(0, 10);
 await writeFile(join(siteOut, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${siteUrl}/</loc><lastmod>${lastmod}</lastmod></url>
