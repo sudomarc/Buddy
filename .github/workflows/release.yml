@@ -85,6 +85,11 @@ jobs:
       - name: Verify package metadata, payload, and simulation
         run: npm run verify:package
 
+      - name: Verify install, upgrade, and purge in an isolated dpkg root
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run verify:lifecycle
+
       - name: Build the signed APT repository
         run: |
           set -euo pipefail

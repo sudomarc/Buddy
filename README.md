@@ -39,7 +39,7 @@ The repository does not currently publish an APT repository. Until a signed rele
 ```bash
 npm ci
 npm run package:deb
-sudo apt install ./dist/buddy_0.1.0_amd64.deb
+sudo apt install ./dist/buddy_0.1.1_amd64.deb
 buddy --version
 buddy doctor
 ```

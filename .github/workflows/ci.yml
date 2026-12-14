@@ -54,6 +54,10 @@ jobs:
         run: npm run package:deb
       - name: Verify package metadata, payload, and simulation
         run: npm run verify:package
+      - name: Verify install, upgrade, and purge in an isolated dpkg root
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:lifecycle
       - name: Build and verify a signed APT repository with an ephemeral key
         run: npm run verify:apt
       - name: Render and verify the product site
