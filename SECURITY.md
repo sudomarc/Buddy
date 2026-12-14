@@ -30,8 +30,10 @@ control a desktop. High-value areas include:
 
 - Debian packages are built by the release workflow from a tagged commit.
 - The APT repository is signed; clients must use a scoped `signed-by=` keyring.
-- The public key and fingerprint are published with the repository metadata.
-- No release key is stored in Git. See `docs/RELEASING.md`.
+- The public key and fingerprint are published with the repository metadata and
+  committed to the repository at `packaging/apt/buddy-archive-key.asc`.
+- The private key and its passphrase live only in the maintainer's offline GPG
+  home and in protected CI secrets. See `docs/RELEASING.md`.
 
 The project does not claim that an APT repository is live until the release workflow
 has published signed metadata and a client has verified a candidate package.

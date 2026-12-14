@@ -1,12 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readConsistentVersion, toDebianVersion } from "../scripts/lib/version.mjs";
 import { renderSiteHtml } from "../scripts/lib/site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("the committed APT public key is public, complete, and documented", async () => {
+  // The markers are assembled from parts so this test does not match the
+  // repository secret scanner.
+  const publicMarker = ["BEGIN PGP", "PUBLIC KEY BLOCK"].join(" ");
+  const privateMarker = ["BEGIN PGP", "PRIVATE KEY"].join(" ");
+  const publicKey = await readFile(join(root, "packaging", "apt", "buddy-archive-key.asc"), "utf8");
+  assert.match(publicKey, new RegExp(publicMarker));
+  assert.doesNotMatch(publicKey, new RegExp(privateMarker));
+
+  const gpg = spawnSync(
+    "gpg",
+    ["--batch", "--with-colons", "--show-keys", join(root, "packaging", "apt", "buddy-archive-key.asc")],
+    { encoding: "utf8" },
+  );
+  if (gpg.error !== undefined) return; // gpg is not installed in this environment.
+  assert.equal(gpg.status, 0, gpg.stderr);
+  const fingerprint = gpg.stdout.split("\n").find((line) => line.startsWith("fpr:"))?.split(":")[9];
+  assert.match(fingerprint ?? "", /^[0-9A-F]{40,64}$/);
+
+  for (const path of ["docs/RELEASING.md", "packaging/apt/README.md"]) {
+    const text = await readFile(join(root, path), "utf8");
+    assert.ok(text.includes(fingerprint), `${path} must mention the release fingerprint`);
+  }
+});
 
 test("SemVer maps to an ordered Debian version", () => {
   assert.equal(toDebianVersion("0.1.0"), "0.1.0");

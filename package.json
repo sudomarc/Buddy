@@ -20,6 +20,7 @@
     "site:build": "node scripts/render-site.mjs && node scripts/verify-site.mjs",
     "verify:package": "bash scripts/verify-package.sh",
     "verify:apt": "bash scripts/verify-apt-repo.sh",
+    "verify:secrets": "bash scripts/verify-no-secrets.sh",
     "release:check": "node scripts/check-release-tag.mjs"
   },
   "devDependencies": {

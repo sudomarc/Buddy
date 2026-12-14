@@ -20,10 +20,14 @@ static product site.
 | Intended APT URL | https://sudomarc.github.io/Buddy/apt |
 | APT suite / component | `stable` / `main` |
 | Keyring path | `/etc/apt/keyrings/buddy.gpg` |
+| APT signing key | Ed25519, UID `BUDDY Archive <177128114+sudomarc@users.noreply.github.com>` |
+| Signing key fingerprint | `2C4C835729902B14745540D4615EB88727D1710D` |
+| Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
+| Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
 
-No production signing key, Pages deployment, or public APT repository is configured
-in this repository yet. A local build therefore renders a site that explicitly says
-APT setup is not enabled, and only offers the verified direct `.deb`.
+No signing secret is configured in GitHub yet and Pages is not enabled, so the
+repository is still not published. A local build therefore renders a site that
+explicitly says APT setup is not enabled, and only offers the verified direct `.deb`.
 
 ## Versioning
 
@@ -78,7 +82,50 @@ There are no maintainer scripts and no local configuration or user data.
 
 ## Signed APT repository
 
-Generate a dedicated signing key outside this repository, for example:
+### The release key
+
+A dedicated Ed25519 signing key was created for this repository:
+
+- UID: `BUDDY Archive <177128114+sudomarc@users.noreply.github.com>`
+- Fingerprint: `2C4C835729902B14745540D4615EB88727D1710D`
+- Expires: 2028-12-13
+- Offline copy: `~/.config/buddy-release/` (mode `0700`), containing
+  `buddy-archive-private.asc` (passphrase-protected export), `passphrase`,
+  `fingerprint`, and the GPG home
+- Public copy committed to the repository: `packaging/apt/buddy-archive-key.asc`
+
+The private key and its passphrase must never enter Git history, an issue, a
+release asset, or a chat message. Only the public key belongs in the repository.
+
+### Registering the secrets
+
+Use GitHub Actions secrets, not files in the repository:
+
+```bash
+gh secret set APT_SIGNING_KEY --repo sudomarc/Buddy \
+  < ~/.config/buddy-release/buddy-archive-private.asc
+gh secret set APT_SIGNING_KEY_ID --repo sudomarc/Buddy \
+  <<<"2C4C835729902B14745540D4615EB88727D1710D"
+gh secret set APT_SIGNING_KEY_PASSPHRASE --repo sudomarc/Buddy \
+  < ~/.config/buddy-release/passphrase
+```
+
+Configure them in the protected `github-pages` environment so that pull-request
+workflows cannot read them.
+
+| Secret | Required | Purpose |
+|---|---|---|
+| `APT_SIGNING_KEY` | yes | ASCII-armored private signing key |
+| `APT_SIGNING_KEY_ID` | yes | Full uppercase fingerprint of that key |
+| `APT_SIGNING_KEY_PASSPHRASE` | yes (this key has one) | Passed to `gpg` through a mode-0600 temporary file |
+
+The release job uses the `github-pages` environment and minimal permissions
+(`contents: write`, `pages: write`, `id-token: write`). It additionally refuses to
+publish when the imported key does not match the committed
+`packaging/apt/buddy-archive-key.asc`, and `scripts/build-apt-repo.sh` refuses to
+sign when `APT_EXPECTED_FINGERPRINT` does not match the key in use.
+
+### Generating a replacement key
 
 ```bash
 gpg --quick-generate-key "BUDDY Archive <you@example.invalid>" ed25519 sign 2y
@@ -86,25 +133,17 @@ gpg --armor --export-secret-keys <FINGERPRINT> > buddy-archive-private.asc
 gpg --armor --export <FINGERPRINT> > buddy-archive-public.asc
 ```
 
-Keep the private key and passphrase in a protected secret store. Never commit them
-or upload them as workflow artifacts.
+Keep the private key and passphrase in a protected secret store and in an offline
+copy. Never commit them or upload them as workflow artifacts.
 
-The release workflow expects these protected secrets:
-
-| Secret | Required | Purpose |
-|---|---|---|
-| `APT_SIGNING_KEY` | yes | ASCII-armored private signing key |
-| `APT_SIGNING_KEY_ID` | yes | Full uppercase fingerprint of that key |
-| `APT_SIGNING_KEY_PASSPHRASE` | only if the key has one | Passed to `gpg` via a mode-0600 temporary file |
-
-Configure them in a protected GitHub environment, not as broadly readable
-repository secrets. The release job uses the `github-pages` environment and
-minimal permissions (`contents: write`, `pages: write`, `id-token: write`).
-
-Build a repository locally with an existing key:
+### Building a repository locally
 
 ```bash
-APT_DIR=build/apt APT_SIGNING_KEY_ID=<FINGERPRINT> bash scripts/build-apt-repo.sh
+APT_DIR=build/apt \
+APT_SIGNING_KEY_ID=2C4C835729902B14745540D4615EB88727D1710D \
+APT_SIGNING_KEY_PASSPHRASE="$(cat ~/.config/buddy-release/passphrase)" \
+APT_EXPECTED_FINGERPRINT=2C4C835729902B14745540D4615EB88727D1710D \
+  bash scripts/build-apt-repo.sh
 APT_ENABLED=1 APT_DIR=build/apt SITE_OUT=site node scripts/render-site.mjs
 node scripts/verify-site.mjs
 ```
@@ -139,9 +178,14 @@ The workflow:
 6. deploys `site/` to GitHub Pages;
 7. creates or updates the GitHub release with the `.deb` and checksums.
 
-Before the first tag, enable Pages for the repository with **Source: GitHub Actions**
-and confirm the protected environment/secrets exist. The workflow must fail rather
-than publish unsigned metadata when signing secrets are missing.
+Before the first tag:
+
+1. Enable Pages for the repository with **Source: GitHub Actions**.
+2. Create the `github-pages` environment and add the three signing secrets to it.
+3. Confirm `gh secret list --repo sudomarc/Buddy --env github-pages` shows them.
+
+The workflow must fail rather than publish unsigned metadata when signing secrets
+are missing or do not match the committed public key.
 
 Pull requests only run `.github/workflows/ci.yml`. They build and validate packages
 and the site with an ephemeral key, upload review artifacts, and have no Pages or
@@ -174,8 +218,10 @@ updates. The site renders this fallback only when the package file exists in
 
 ## Verification limits
 
-This repository has not published a release yet. The following remain unverified
-until the release workflow runs against real Pages and a real protected signing key:
+The release key exists and has been validated locally end to end (import →
+sign → verify against the published public key only), but the following remain
+unverified until the release workflow runs against real Pages and the protected
+secrets are registered:
 
 - GitHub Pages deployment and public URL;
 - public APT repository availability and signature;
@@ -185,5 +231,5 @@ until the release workflow runs against real Pages and a real protected signing 
 - clean-container installs on Debian 12 and Ubuntu 22.04/24.04.
 
 Local verification covers the generated package, extracted binary, `dpkg`/APT
-simulation on the build host, an ephemeral signed repository, tamper rejection, and
-the rendered site.
+simulation on the build host, an ephemeral signed repository, tamper rejection, the
+release-key fingerprint guard, and the rendered site.

@@ -94,6 +94,10 @@ if [[ -n "$KEY_ID" ]]; then
   gpg "${SIGN_ARGS[@]}" --armor --detach-sign --output "$RELEASE_DIR/Release.gpg" "$RELEASE_DIR/Release"
   gpg --batch --yes --armor --export "$KEY_ID" > "$APT_DIR/KEY.asc"
   FINGERPRINT="$(gpg --batch --with-colons --list-keys "$KEY_ID" | awk -F: '/^fpr:/ {print $10; exit}')"
+  if [[ -n "${APT_EXPECTED_FINGERPRINT:-}" && "$FINGERPRINT" != "$APT_EXPECTED_FINGERPRINT" ]]; then
+    echo "Signing key fingerprint $FINGERPRINT does not match APT_EXPECTED_FINGERPRINT $APT_EXPECTED_FINGERPRINT." >&2
+    exit 1
+  fi
   printf '%s\n' "$FINGERPRINT" > "$APT_DIR/KEY.fingerprint"
   echo "Signed with $FINGERPRINT"
 else
