@@ -6,10 +6,89 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readConsistentVersion, toDebianVersion } from "../scripts/lib/version.mjs";
 import { renderSiteHtml } from "../scripts/lib/site.mjs";
+import { contrastRatio } from "../scripts/lib/contrast.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("the committed APT public key is public, complete, and documented", async () => {
+test("release metadata is HTML-escaped at the render boundary", () => {
+  const hostile = renderSiteHtml({
+    version: "0.1.0",
+    arch: "amd64",
+    debFile: 'x"><img src=x onerror=alert(1)>.deb',
+    debSha256: "a".repeat(64),
+    debSize: 1024,
+    aptEnabled: true,
+    aptBaseUrl: 'https://example.invalid/apt" onmouseover="alert(1)',
+    keyFingerprint: "C".repeat(40),
+    canonicalUrl: "https://example.invalid/",
+    sourceUrl: "https://example.invalid/source",
+    releasesUrl: "https://example.invalid/releases",
+  });
+  assert.doesNotMatch(hostile, /<img src=x/);
+  assert.doesNotMatch(hostile, /onerror=alert\(1\)>/);
+  assert.doesNotMatch(hostile, /onmouseover="/);
+  assert.ok(hostile.includes('&lt;img src=x'), 'angle brackets must be escaped');
+  assert.ok(hostile.includes(' onmouseover='), 'attribute quotes must be escaped');
+});
+
+test("the CARBONE identity is present in the rendered page", () => {
+  const options = {
+    version: "0.1.0",
+    arch: "amd64",
+    debFile: "buddy_0.1.0_amd64.deb",
+    debSha256: "b".repeat(64),
+    debSize: 1024,
+    aptEnabled: true,
+    aptBaseUrl: "https://example.invalid/apt",
+    keyFingerprint: "C".repeat(40),
+    canonicalUrl: "https://example.invalid/",
+    sourceUrl: "https://example.invalid/source",
+    releasesUrl: "https://example.invalid/releases",
+  };
+  const html = renderSiteHtml(options);
+  for (const token of ["--paper:", "--ink:", "--forest", "--mineral", "--accent:", "--accent-ink:"]) {
+    assert.ok(html.includes(token), `missing token ${token}`);
+  }
+  assert.ok(html.includes("--radius: 2px"), "CARBONE geometry uses square corners");
+  assert.ok(html.includes("Space Grotesk"), "display typeface must be Space Grotesk");
+  assert.ok(html.includes("Inter"), "reading typeface must be Inter");
+  assert.ok(html.includes('href="assets/fonts.css"'), "fonts must be self-hosted");
+  assert.ok(!/fonts\.googleapis|fonts\.gstatic/.test(html), "no third-party font requests");
+  assert.ok(html.includes("prefers-color-scheme: dark"), "both themes must be designed");
+  assert.ok(html.includes("prefers-reduced-motion"), "reduced motion must be honoured");
+});
+
+test("every CARBONE token pair meets the contrast floor", () => {
+  const themes = [
+    // Token values must match the CARBONE block in scripts/lib/site.mjs.
+    {
+      paper: '#f7f3e8', panel: '#ffffff', 
+      'panel-sunk': '#efe9da', ink: '#111111', 
+      'ink-soft': '#3f4238', muted: '#55584c', 
+      forest: '#2f5d40', accent: '#b8e56a', 
+      'accent-ink': '#111111',
+    },
+    {
+      paper: '#171c18', panel: '#202720', 
+      'panel-sunk': '#121613', ink: '#f4f1e6', 
+      'ink-soft': '#e3e0d3', muted: '#c3c7ba', 
+      forest: '#9fd0a8', accent: '#b8e56a', 
+      'accent-ink': '#111111',
+    },
+  ];
+  const pairs = [
+    ['ink', 'paper'], ['ink-soft', 'paper'], ['muted', 'paper'],
+    ['forest', 'paper'], ['muted', 'panel'], ['muted', 'panel-sunk'], ['accent-ink', 'accent'],
+  ];
+  for (const theme of themes) {
+    for (const [foreground, background] of pairs) {
+      const ratio = contrastRatio(theme[foreground], theme[background]);
+      assert.ok(ratio >= 4.5, `${foreground} on ${background} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+test('the committed APT public key is public, complete, and documented', async () => {
   // The markers are assembled from parts so this test does not match the
   // repository secret scanner.
   const publicMarker = ["BEGIN PGP", "PUBLIC KEY BLOCK"].join(" ");

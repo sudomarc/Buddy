@@ -12,6 +12,7 @@ static product site.
 | Debian package | `buddy` |
 | Installed command | `/usr/bin/buddy` |
 | Canonical version | `package.json` at the repository root |
+| Product site identity | CARBONE design language (see `docs/DECISIONS.md`) |
 | Homepage | https://github.com/sudomarc/Buddy |
 | Maintainer | `marco_ <177128114+sudomarc@users.noreply.github.com>` |
 | Licence | MIT |

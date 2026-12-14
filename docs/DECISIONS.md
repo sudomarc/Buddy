@@ -2,7 +2,7 @@
 
 ## Confirmed product decisions
 
-- Buddy is independent of CHAD.
+- ~~Buddy is independent of CHAD.~~ **Reversed 2026-12-14:** the product site now uses the CARBONE visual identity (warm paper, ink, forest/mineral greens, Space Grotesk + Inter, square geometry with hard offset shadows), with a designed dark theme alongside the light theme. The earlier "independent" statement was about independence from CHAD's *engineering stack*, not its brand, and the owner directed CARBONE branding for the site.
 - Platforms: mobile and desktop.
 - BYOK: the user supplies an API key and chooses the model/provider.
 - Memory: automatic and user-editable.
@@ -31,6 +31,8 @@
 - The APT repository is generated from the exact built `.deb` and signed with a dedicated key held in protected CI secrets; unsigned repositories are never published as trusted.
 - The product site is rendered from the same release metadata. If no signing key is configured, the site states that APT is not enabled and offers only the verified direct `.deb`.
 - Releases are gated on a `v<version>` tag matching the canonical root `package.json` version; publishing runs only from that tag or an explicit manual dispatch of an existing tag.
+- The product site is generated from release metadata with the CARBONE design language: self-hosted Space Grotesk and Inter woff2 (OFL, committed under `packaging/site/fonts/`, no third-party requests), light and dark themes defined separately, and every token pair gated at 4.5:1 contrast by `scripts/verify-site.mjs`.
+- `scripts/verify-links.mjs` fetches every external link in the rendered page so a dead destination cannot ship silently.
 
 These are implementation choices for the initial slice, not irreversible product decisions.
 
