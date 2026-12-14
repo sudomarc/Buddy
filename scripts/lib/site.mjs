@@ -103,6 +103,16 @@ export function renderSiteHtml(options) {
           ${commandRow("sudo apt install buddy")}
           ${step("Verify the installed program", "buddy --version")}
         </div>
+        <div class="panel" style="margin-top:16px">
+          <h3>Direct package download</h3>
+          <p class="muted">If you prefer not to configure the repository, install the exact package file. Installing a local <code>.deb</code> does <strong>not</strong> configure the APT repository and does not receive automatic updates.</p>
+          ${debFile
+            ? `<p><a class="button" href="${escapeHtml(debHref)}">Download ${escapeHtml(debFile)}</a> <span class="muted">${escapeHtml(debSizeLabel)}</span></p>
+          <p class="muted">SHA-256: <code>${escapeHtml(debChecksum)}</code></p>
+          ${commandRow(`sudo apt install ./${debFile}`)}
+          ${step("Verify the installed program", "buddy --version")}`
+            : `<p class="muted">No package artifact was published with this release.</p>`}
+        </div>
       </section>`
     : `
       <section id="install">

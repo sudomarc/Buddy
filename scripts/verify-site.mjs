@@ -67,6 +67,11 @@ if (aptEnabled) {
   if (!html.includes("APT repository not enabled")) fail("unsigned build must state that APT is not enabled");
 }
 
+if (aptEnabled) {
+  if (!html.includes("Direct package download")) fail("APT page is missing the direct .deb fallback");
+  if (!html.includes("does not receive automatic updates")) fail("the fallback must explain that it receives no updates");
+}
+
 if (html.includes(debName)) {
   try {
     await stat(join(siteOut, "downloads", debName));

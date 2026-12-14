@@ -99,6 +99,9 @@ test("an enabled APT section is scoped to a keyring and HTTPS", () => {
   assert.match(html, /https:\/\/example\.invalid\/apt stable main/);
   assert.match(html, new RegExp("C{40}"));
   assert.doesNotMatch(html, /APT repository not enabled/);
+  assert.match(html, /Direct package download/);
+  assert.match(html, /downloads\/buddy_0\.1\.0_amd64\.deb/);
+  assert.match(html, /does not receive automatic updates/);
   const commands = [...html.matchAll(/<code class="command">([\s\S]*?)<\/code>/g)].map((match) => match[1]);
   assert.ok(commands.some((command) => command.includes("sudo apt install buddy")));
   for (const command of commands) {
