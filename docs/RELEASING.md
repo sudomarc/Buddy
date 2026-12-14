@@ -42,7 +42,7 @@ hyphens become dots:
 
 | SemVer | Debian |
 |---|---|
-| `0.1.0` | `0.1.0` |
+| `0.1.1` | `0.1.1` |
 | `0.2.0-dev` | `0.2.0~dev` |
 | `0.2.0-dev-1` | `0.2.0~dev.1` |
 
@@ -60,6 +60,7 @@ npm test
 npm run package:deb       # self-contained binary + dist/buddy_<version>_amd64.deb
 npm run verify:package
 npm run verify:apt        # ephemeral signing key; does not touch the system
+npm run verify:lifecycle  # install, upgrade, and purge in an isolated dpkg root
 npm run site:build        # renders site/ and verifies it
 ```
 
@@ -79,6 +80,11 @@ The package installs:
 - `/usr/share/bash-completion/completions/buddy`
 
 There are no maintainer scripts and no local configuration or user data.
+
+The build is reproducible: re-running the release for the same tag produces a
+byte-identical `.deb`, because `SOURCE_DATE_EPOCH` is derived from the tagged
+commit and every staged file is stamped with it. The APT `Release` file uses the
+same timestamp, so the published pool and indexes are stable across re-runs.
 
 ## Signed APT repository
 
@@ -164,8 +170,8 @@ rejects tampered metadata.
 Pushing a tag that matches the canonical version starts `.github/workflows/release.yml`:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 The workflow:
@@ -196,8 +202,8 @@ release permissions. They never use `pull_request_target`.
 When no repository is published, users can install the exact release file:
 
 ```bash
-sha256sum buddy_0.1.0_amd64.deb
-sudo apt install ./buddy_0.1.0_amd64.deb
+sha256sum buddy_0.1.1_amd64.deb
+sudo apt install ./buddy_0.1.1_amd64.deb
 buddy --version
 ```
 

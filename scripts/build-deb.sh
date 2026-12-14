@@ -13,6 +13,15 @@ fi
 
 read -r VERSION DEBIAN_VERSION ARCH < <(node scripts/print-deb-meta.mjs)
 
+# Reproducible builds: a re-run of the same tag must produce the same .deb.
+# Derive the timestamp from the tag/commit, not the wall clock.
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --pretty=%ct 2>/dev/null || date -u +%s)}"
+export SOURCE_DATE_EPOCH
+case "$SOURCE_DATE_EPOCH" in
+  ''|*[!0-9]*) echo "SOURCE_DATE_EPOCH must be an integer, got '$SOURCE_DATE_EPOCH'" >&2; exit 1 ;;
+esac
+BUILD_DATE="$(date -u -R -d "@$SOURCE_DATE_EPOCH")"
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 chmod 0755 "$STAGE"
@@ -89,7 +98,7 @@ buddy (${DEBIAN_VERSION}) stable; urgency=medium
 
   * Release ${VERSION}.
 
- -- marco_ <177128114+sudomarc@users.noreply.github.com>  $(date -R)
+ -- marco_ <177128114+sudomarc@users.noreply.github.com>  $BUILD_DATE
 EOF
 gzip -9n "$STAGE/usr/share/doc/buddy/changelog.Debian"
 chmod 0644 "$STAGE/usr/share/doc/buddy/changelog.Debian.gz"
@@ -107,6 +116,9 @@ chmod 0644 "$STAGE/DEBIAN/control"
   find usr -type f -print0 | sort -z | xargs -0 -r md5sum > DEBIAN/md5sums
 )
 chmod 0644 "$STAGE/DEBIAN/md5sums"
+
+# Normalize timestamps so two builds of the same commit are byte-identical.
+find "$STAGE" -print0 | xargs -0 -r touch --no-dereference -d "@$SOURCE_DATE_EPOCH"
 
 mkdir -p dist
 OUT="dist/buddy_${DEBIAN_VERSION}_${ARCH}.deb"

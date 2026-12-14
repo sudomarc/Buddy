@@ -1,6 +1,6 @@
 {
   "name": "buddy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A personal, BYOK AI agent with local-first execution.",
   "type": "module",
@@ -20,6 +20,7 @@
     "site:build": "node scripts/render-site.mjs && node scripts/verify-site.mjs",
     "verify:package": "bash scripts/verify-package.sh",
     "verify:apt": "bash scripts/verify-apt-repo.sh",
+    "verify:lifecycle": "bash scripts/verify-lifecycle.sh",
     "verify:secrets": "bash scripts/verify-no-secrets.sh",
     "release:check": "node scripts/check-release-tag.mjs"
   },

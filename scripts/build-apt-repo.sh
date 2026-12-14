@@ -16,6 +16,14 @@ LABEL="${LABEL:-Buddy}"
 DESCRIPTION="${DESCRIPTION:-Buddy personal AI agent APT repository}"
 ALLOW_UNSIGNED="${ALLOW_UNSIGNED:-0}"
 
+# Reproducible metadata: derive the Release date from the tag/commit.
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --pretty=%ct 2>/dev/null || date -u +%s)}"
+export SOURCE_DATE_EPOCH
+case "$SOURCE_DATE_EPOCH" in
+  ''|*[!0-9]*) echo "SOURCE_DATE_EPOCH must be an integer, got '$SOURCE_DATE_EPOCH'" >&2; exit 1 ;;
+esac
+RELEASE_DATE="$(date -u -R -d "@$SOURCE_DATE_EPOCH")"
+
 shopt -s nullglob
 DEBS=("$DIST_DIR"/"${PACKAGE}"_*.deb)
 if [[ ${#DEBS[@]} -eq 0 ]]; then
@@ -79,6 +87,7 @@ apt-ftparchive \
   -o "APT::FTPArchive::Release::Architectures=$ARCHS" \
   -o "APT::FTPArchive::Release::Components=$COMPONENT" \
   -o "APT::FTPArchive::Release::Description=$DESCRIPTION" \
+  -o "APT::FTPArchive::Release::Date=$RELEASE_DATE" \
   release "$RELEASE_DIR" > "$RELEASE_TMP"
 mv "$RELEASE_TMP" "$RELEASE_DIR/Release"
 
