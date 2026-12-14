@@ -1,0 +1,62 @@
+.TH BUDDY 1 "December 2026" "buddy 0.1.0" "User Commands"
+.SH NAME
+buddy \- personal BYOK AI agent command-line interface
+.SH SYNOPSIS
+.B buddy
+.IR command " [options]"
+.SH DESCRIPTION
+.B buddy
+is a local-first personal AI agent. It sends prompts to an
+OpenAI-compatible chat-completions provider and runs a bounded,
+permissioned agent/tool loop.
+.PP
+Provider API keys are read from an environment variable at runtime. The CLI
+does not store, print, or transmit them anywhere except the configured
+provider endpoint.
+.SH COMMANDS
+.TP
+.B run
+Send a prompt to an OpenAI-compatible provider.
+.TP
+.B models
+List models exposed by a provider.
+.TP
+.B doctor
+Check the embedded runtime, operating system, credential presence, and
+optional Linux X11 desktop-control dependencies.
+.TP
+.B demo
+Run a deterministic local agent/tool loop with no network access and no API
+key.
+.TP
+.B version
+Print the BUDDY version.
+.TP
+.B help
+Show general or command-specific help.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+Show help.
+.TP
+.B \-v, \-\-version
+Print the version.
+.SH ENVIRONMENT
+.TP
+.B BUDDY_API_KEY
+Default environment variable holding the provider API key. The name can be
+changed per command with \fB\-\-api-key-env\fR.
+.TP
+.B BUDDY_DEBUG
+Set to \fB1\fR to print stack traces for unexpected errors.
+.SH EXAMPLES
+.nf
+buddy doctor
+buddy demo
+BUDDY_API_KEY=... buddy run \\
+  --base-url https://api.openai.com/v1 \\
+  --model gpt-4o-mini "Summarize this project"
+.fi
+.SH SEE ALSO
+The project documentation at
+.IR https://github.com/sudomarc/Buddy .

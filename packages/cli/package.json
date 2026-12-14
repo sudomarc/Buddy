@@ -1,0 +1,17 @@
+{
+  "name": "@buddy/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The BUDDY command-line interface.",
+  "main": "./dist/main.js",
+  "bin": {
+    "buddy": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc --build tsconfig.json --pretty false"
+  },
+  "dependencies": {
+    "@buddy/core": "*"
+  }
+}

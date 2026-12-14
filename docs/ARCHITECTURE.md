@@ -9,6 +9,8 @@
 - memory: user-scoped contract and volatile in-memory reference implementation.
 - computer: typed desktop-control contract and validated tool registration for screenshots, pointer, mouse, keyboard and window operations.
 - computer-x11: first native host adapter implementing ComputerController on Linux X11 through xdotool, wmctrl and scrot, with a visible yad control banner and emergency stop.
+- cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together, exposes read-only `get_time`, and runs `models`, `doctor`, `demo`, `run`, `version` and `help`.
+- packaging: Debian package metadata, self-contained binary build (Node SEA), APT repository generation, and the static product site. These are build/release boundaries, not runtime modules.
 
 ## Computer Engine boundary
 
@@ -21,6 +23,28 @@ The initial tool adapter exposes screen capture (full screen or region), pointer
 All computer tools are classified as sensitive. The permission policy defaults to deny, so no computer action runs until the user explicitly grants the relevant tool permission. Arguments are validated against the registered JSON Schema and then by computer-specific checks before dispatch. The X11 host additionally enforces display/window bounds, cancellation and the visible emergency stop. X11 has no per-application screen-recording or accessibility consent model comparable to macOS, so the adapter cannot request or verify an OS-level grant; this limitation is documented rather than simulated.
 
 Screen captures contain image bytes, but the provider message contract currently supports text only. Vision transport and model capability checks must be implemented before screenshots can be sent to a model for visual reasoning. Returning screenshot bytes from a tool is not end-to-end computer vision.
+
+## CLI and release boundary
+
+`@buddy/cli` is a thin composition layer over `@buddy/core`. It validates its own
+arguments strictly, rejects unknown or repeated options, reads provider credentials
+only from the environment variable selected by `--api-key-env` (default
+`BUDDY_API_KEY`), and registers only the read-only `get_time` tool with an explicit
+routine-risk allow rule. All other tools remain unavailable and default-deny.
+Errors do not print stack traces unless `BUDDY_DEBUG=1`, and diagnostics never print
+credential values.
+
+The distributable is a Node SEA binary built with esbuild and postject on Linux. It
+embeds the Node 22 runtime, so the Debian package depends on system C/C++ libraries,
+not on the distribution's Node.js. The package has no maintainer scripts and writes
+no configuration or credentials to disk.
+
+The APT repository is generated from the exact `.deb` by `dpkg-scanpackages`, with
+`Release`, `InRelease` and `Release.gpg` signed by a dedicated key supplied only
+through protected CI secrets. The site is rendered from the same binary/package
+metadata. If signing material is absent, the site explicitly states that APT setup
+is not enabled and offers only the verified direct `.deb`; it never publishes an
+unsigned repository as trusted. See `docs/RELEASING.md`.
 
 ## Deliberate limitations
 
@@ -35,6 +59,10 @@ Screen captures contain image bytes, but the provider message contract currently
 - The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
 - The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
 - Screenshot bytes are not yet transported to vision-capable models.
+- The CLI exposes only `get_time`; desktop-control tools, persistent memory and secure credential storage are not wired into it.
+- The packaged CLI supports Linux amd64 only. arm64 build support exists in the builder but is not built or tested by the release workflow.
+- No production signing key, public APT repository, or Pages deployment is configured in this repository yet.
+- Clean install/upgrade/remove has not been executed in disposable Debian/Ubuntu containers; local verification uses extraction plus `dpkg`/APT simulation and an isolated APT client.
 
 ## Tool execution safety
 

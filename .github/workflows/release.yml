@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild and publish (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+      APT_SIGNING_KEY_ID: ${{ secrets.APT_SIGNING_KEY_ID }}
+      APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the tag matches the canonical version
+        run: node scripts/check-release-tag.mjs "$RELEASE_TAG"
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev apt-utils gnupg
+
+      - name: Import the protected signing key
+        run: |
+          if [[ -z "${APT_SIGNING_KEY}" || -z "${APT_SIGNING_KEY_ID}" ]]; then
+            echo "APT_SIGNING_KEY and APT_SIGNING_KEY_ID must be configured as protected secrets." >&2
+            exit 1
+          fi
+          printf '%s' "$APT_SIGNING_KEY" | gpg --batch --import
+          FPR="$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ {print $10; exit}')"
+          if [[ "$FPR" != "$APT_SIGNING_KEY_ID" ]]; then
+            echo "Imported key fingerprint $FPR does not match APT_SIGNING_KEY_ID." >&2
+            exit 1
+          fi
+          echo "Imported release key $FPR"
+
+      - name: Build and verify the Debian package
+        run: npm run package:deb
+
+      - name: Verify package metadata, payload, and simulation
+        run: npm run verify:package
+
+      - name: Build the signed APT repository
+        run: |
+          APT_DIR=build/apt bash scripts/build-apt-repo.sh
+          test -s build/apt/KEY.fingerprint
+          test -s build/apt/dists/stable/InRelease
+          test -s build/apt/dists/stable/Release.gpg
+
+      - name: Render the site from the signed release artifacts
+        run: |
+          APT_ENABLED=1 SITE_URL=https://sudomarc.github.io/Buddy node scripts/render-site.mjs
+          node scripts/verify-site.mjs
+          (cd dist && sha256sum buddy_*.deb) > site/downloads/SHA256SUMS
+          (cd build/apt && sha256sum KEY.asc dists/stable/InRelease dists/stable/Release.gpg) >> site/downloads/SHA256SUMS
+
+      - name: Install a clean APT client and check the published source
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          sudo apt-get install -y --no-install-recommends apt-transport-https curl
+          # Validate the signed repository with an isolated apt root before upload.
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          install -d "$TMP/etc/apt/sources.list.d" "$TMP/etc/apt/trusted.gpg.d" \
+            "$TMP/etc/apt/preferences.d" "$TMP/state/lists/partial" \
+            "$TMP/cache/archives/partial" "$TMP/log"
+          gpg --dearmor < build/apt/KEY.asc > "$TMP/etc/apt/trusted.gpg.d/buddy.gpg"
+          printf 'deb [signed-by=%s] file://%s stable main\n' \
+            "$TMP/etc/apt/trusted.gpg.d/buddy.gpg" "$PWD/build/apt" \
+            > "$TMP/etc/apt/sources.list.d/buddy.list"
+          OPTS=(-o "Dir::Etc=$TMP/etc/apt" -o "Dir::State=$TMP/state" \
+            -o "Dir::Cache=$TMP/cache" -o "Dir::Log=$TMP/log" \
+            -o "APT::Sandbox::User=$(id -un)" -o "Acquire::Check-Valid-Until=false")
+          apt-get "${OPTS[@]}" update >/dev/null
+          apt-cache "${OPTS[@]}" policy buddy | grep -E 'Candidate: [0-9]'
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          chmod 0644 dist/buddy_*.deb
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/buddy_*.deb site/downloads/SHA256SUMS --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              --title "BUDDY $VERSION" \
+              --notes "Self-contained BUDDY CLI for Linux amd64. Verify the SHA-256 checksums before installing. The APT repository is published at https://sudomarc.github.io/Buddy/apt and is signed by the key in KEY.asc." \
+              dist/buddy_*.deb site/downloads/SHA256SUMS
+          fi
