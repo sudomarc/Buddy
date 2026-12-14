@@ -6,7 +6,7 @@ BUDDY is an independent personal AI agent built around Bring Your Own Key (BYOK)
 
 ## Current project status
 
-The TypeScript core currently includes provider contracts, an OpenAI-compatible adapter, a bounded agent/tool loop, default-deny permissions, a volatile memory prototype, and a ComputerController contract with validated computer-use tool definitions.
+The TypeScript core currently includes provider contracts, an OpenAI-compatible adapter, a bounded agent/tool loop, default-deny permissions, strict JSON Schema validation at the executable tool boundary, a volatile memory prototype, and a ComputerController contract with validated computer-use tool definitions.
 
 The computer-control contract covers screen capture, pointer movement, clicks, drag, scroll, keyboard entry and window focus/listing. It does not yet control a real OS desktop: native Windows/macOS/Linux drivers, desktop UI, vision transport, durable memory and secure credential storage remain future work.
 
@@ -31,4 +31,4 @@ The computer-control contract covers screen capture, pointer movement, clicks, d
 
 ## Security
 
-Never commit API keys, tokens, personal data or real user data. Computer tools are sensitive and default to deny. Native host implementations must enforce OS permissions, cancellation and an emergency stop.
+Never commit API keys, tokens, personal data or real user data. Tool schemas are compiled when a tool is registered, and model-generated arguments are validated before a handler can run. Computer tools are sensitive and default to deny. Native host implementations must enforce OS permissions, cancellation and an emergency stop.

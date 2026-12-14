@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AgentRuntime, PermissionPolicy, registerComputerTools, ToolRegistry } from '../dist/index.js';
+import { AgentRuntime, PermissionPolicy, registerComputerTools, ToolArgumentValidationError, ToolRegistry } from '../dist/index.js';
 
 function createComputerController() {
   const calls = [];
@@ -51,9 +51,9 @@ test('computer actions reject invalid coordinates, keys and unexpected arguments
   const tools = new ToolRegistry();
   registerComputerTools(tools, controller);
   const context = { userId: 'alice' };
-  await assert.rejects(tools.get('computer_move_pointer').execute({ x: -1, y: 2 }, context), /integer between/);
+  await assert.rejects(tools.get('computer_move_pointer').execute({ x: -1, y: 2 }, context), ToolArgumentValidationError);
   await assert.rejects(tools.get('computer_press_keys').execute({ keys: ['CTRL', 'LAUNCH_SHELL'] }, context), /Unsupported key name/);
-  await assert.rejects(tools.get('computer_type_text').execute({ text: 'hi', command: 'rm -rf /' }, context), /unsupported field/);
+  await assert.rejects(tools.get('computer_type_text').execute({ text: 'hi', command: 'rm -rf /' }, context), ToolArgumentValidationError);
   await assert.rejects(tools.get('computer_scroll_pointer').execute({ deltaX: 0, deltaY: 0 }, context), /non-zero/);
   assert.equal(controller.calls.length, 0);
 });
