@@ -8,10 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -26,3 +30,40 @@ jobs:
         run: npm run typecheck
       - name: Test
         run: npm test
+
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev apt-utils gnupg
+      - name: Verify no release secrets are committed
+        run: npm run verify:secrets
+      - name: Build and verify the Debian package
+        run: npm run package:deb
+      - name: Verify package metadata, payload, and simulation
+        run: npm run verify:package
+      - name: Build and verify a signed APT repository with an ephemeral key
+        run: npm run verify:apt
+      - name: Render and verify the product site
+        run: npm run site:build
+      - name: Upload unsigned review artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: buddy-package-preview
+          path: |
+            dist/*.deb
+            site/
+          retention-days: 7
+          if-no-files-found: error

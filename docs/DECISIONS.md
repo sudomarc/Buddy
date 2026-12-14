@@ -24,6 +24,13 @@
 - Native control requires a visible, non-focus-stealing `yad` control banner with a Stop button; the adapter fails closed rather than control silently. The embedding app may inject its own indicator.
 - The `xmessage` fallback was rejected because it takes keyboard focus and would break typing workflows.
 - Wayland-native control is out of scope for the first host; Wayland sessions may opt in to XWayland-only control explicitly.
+- The first installable surface is the CLI (`@buddy/cli`), not the desktop app.
+- The CLI is distributed as a self-contained Node SEA binary so a Debian package does not depend on the distribution's Node.js version.
+- `esbuild` bundles the CLI and `postject` injects the SEA blob; the release build smoke-tests the resulting binary.
+- Debian packaging uses `dpkg-deb` with `--root-owner-group`, no maintainer scripts, and a `signed-by=`-scoped APT keyring.
+- The APT repository is generated from the exact built `.deb` and signed with a dedicated key held in protected CI secrets; unsigned repositories are never published as trusted.
+- The product site is rendered from the same release metadata. If no signing key is configured, the site states that APT is not enabled and offers only the verified direct `.deb`.
+- Releases are gated on a `v<version>` tag matching the canonical root `package.json` version; publishing runs only from that tag or an explicit manual dispatch of an existing tag.
 
 These are implementation choices for the initial slice, not irreversible product decisions.
 

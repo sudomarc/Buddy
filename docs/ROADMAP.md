@@ -49,9 +49,16 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 - [ ] Mobile-to-desktop task delegation while desktop is reachable.
 - [ ] Optional synchronization design.
 
-## Milestone 5 — Hardening and distribution (NOT STARTED)
+## Milestone 5 — Hardening and distribution (IN PROGRESS)
 
+- [x] Self-contained CLI surface with version, help, models, doctor, demo and run (VERIFIED LOCALLY).
+- [x] Debian amd64 package and signed APT repository generator with tamper checks (VERIFIED LOCALLY WITH EPHEMERAL KEY).
+- [x] Product site rendered from release metadata (VERIFIED LOCALLY; NOT DEPLOYED).
+- [x] PR validation and tag-only publication workflow (IMPLEMENTED; NOT YET EXECUTED WITH PRODUCTION SECRETS).
+- [ ] Production signing key, protected environment, Pages deployment, and public APT repository (NOT STARTED).
+- [ ] Clean install/upgrade/remove tests in disposable Debian and Ubuntu environments (NOT STARTED).
+- [ ] arm64 package (NOT STARTED).
 - [ ] Security review of native computer-control boundaries.
 - [ ] Cross-platform test matrix.
-- [ ] Installer, signing and update strategy.
+- [ ] Installer, signing and update strategy for the desktop app.
 - [ ] Performance, accessibility and reliability testing.

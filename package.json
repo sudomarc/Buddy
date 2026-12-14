@@ -4,16 +4,29 @@
   "private": true,
   "description": "A personal, BYOK AI agent with local-first execution.",
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "typecheck": "tsc --build --pretty false",
     "build": "tsc --build --pretty false",
-    "test": "npm run build && node --test packages/core/tests/*.test.mjs packages/computer-x11/tests/*.test.mjs",
+    "test": "npm run build && node --test packages/core/tests/*.test.mjs packages/computer-x11/tests/*.test.mjs packages/cli/tests/*.test.mjs tests/*.test.mjs",
     "test:x11": "npm run build && BUDDY_X11_INTEGRATION=1 node --test packages/computer-x11/tests/x11-integration.test.mjs",
-    "demo": "npm run build && node packages/core/examples/core-demo.mjs"
+    "demo": "npm run build && node packages/core/examples/core-demo.mjs",
+    "cli": "npm run build && node packages/cli/dist/main.js",
+    "build:binary": "npm run build && node scripts/build-binary.mjs",
+    "package:deb": "npm run build:binary && bash scripts/build-deb.sh",
+    "package:apt": "bash scripts/build-apt-repo.sh",
+    "site:build": "node scripts/render-site.mjs && node scripts/verify-site.mjs",
+    "verify:package": "bash scripts/verify-package.sh",
+    "verify:apt": "bash scripts/verify-apt-repo.sh",
+    "verify:secrets": "bash scripts/verify-no-secrets.sh",
+    "release:check": "node scripts/check-release-tag.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "esbuild": "^0.25.12",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "^5.8.3"
   },
   "engines": {

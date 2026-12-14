@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./packages/core" },
-    { "path": "./packages/computer-x11" }
+    { "path": "./packages/computer-x11" },
+    { "path": "./packages/cli" }
   ]
 }

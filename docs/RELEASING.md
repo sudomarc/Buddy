@@ -1,0 +1,235 @@
+# Releasing BUDDY
+
+This document describes how the BUDDY CLI is built, validated, and published as a
+Debian package and, when a signing key is configured, a signed APT repository plus a
+static product site.
+
+## Current release facts
+
+| Item | Value |
+|---|---|
+| Display name | BUDDY |
+| Debian package | `buddy` |
+| Installed command | `/usr/bin/buddy` |
+| Canonical version | `package.json` at the repository root |
+| Homepage | https://github.com/sudomarc/Buddy |
+| Maintainer | `marco_ <177128114+sudomarc@users.noreply.github.com>` |
+| Licence | MIT |
+| Built architecture | `amd64` (Linux x64) |
+| Intended site | https://sudomarc.github.io/Buddy |
+| Intended APT URL | https://sudomarc.github.io/Buddy/apt |
+| APT suite / component | `stable` / `main` |
+| Keyring path | `/etc/apt/keyrings/buddy.gpg` |
+| APT signing key | Ed25519, UID `BUDDY Archive <177128114+sudomarc@users.noreply.github.com>` |
+| Signing key fingerprint | `2C4C835729902B14745540D4615EB88727D1710D` |
+| Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
+| Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
+
+No signing secret is configured in GitHub yet and Pages is not enabled, so the
+repository is still not published. A local build therefore renders a site that
+explicitly says APT setup is not enabled, and only offers the verified direct `.deb`.
+
+## Versioning
+
+The root `package.json` version is canonical. `packages/core`, `packages/cli`, and
+`packages/computer-x11` must carry the same version; the build rejects drift. Tags
+must be `v<version>` and the release workflow runs
+`node scripts/check-release-tag.mjs` before building.
+
+SemVer prereleases are converted to Debian versions by
+`scripts/lib/version.mjs`. Only the first hyphen becomes `~` and later prerelease
+hyphens become dots:
+
+| SemVer | Debian |
+|---|---|
+| `0.1.0` | `0.1.0` |
+| `0.2.0-dev` | `0.2.0~dev` |
+| `0.2.0-dev-1` | `0.2.0~dev.1` |
+
+`0.2.0~dev` sorts before `0.2.0`; this is checked with `dpkg --compare-versions`.
+
+## Build locally
+
+Requirements: Linux x64, Node.js 22, npm 10, and the packaging tools
+`dpkg-deb`, `dpkg-scanpackages`, `apt-ftparchive`, `gpg`, `gzip`, and `fakeroot`.
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run package:deb       # self-contained binary + dist/buddy_<version>_amd64.deb
+npm run verify:package
+npm run verify:apt        # ephemeral signing key; does not touch the system
+npm run site:build        # renders site/ and verifies it
+```
+
+`npm run package:deb` builds the CLI with esbuild, injects it into a copy of the
+Node 22 runtime with Node SEA/postject, smoke-tests `buddy --version`, and records
+the SHA-256 in `build/binary.json`. The package embeds Node; it must not depend on a
+system `nodejs` package. This is why Debian 13's Node 20 does not block installation.
+
+The package installs:
+
+- `/usr/bin/buddy`
+- `/usr/share/doc/buddy/copyright`
+- `/usr/share/doc/buddy/changelog.Debian.gz`
+- `/usr/share/doc/buddy/runtime-info.txt`
+- `/usr/share/doc/buddy/licenses/` (Node.js and bundled dependency licences)
+- `/usr/share/man/man1/buddy.1.gz`
+- `/usr/share/bash-completion/completions/buddy`
+
+There are no maintainer scripts and no local configuration or user data.
+
+## Signed APT repository
+
+### The release key
+
+A dedicated Ed25519 signing key was created for this repository:
+
+- UID: `BUDDY Archive <177128114+sudomarc@users.noreply.github.com>`
+- Fingerprint: `2C4C835729902B14745540D4615EB88727D1710D`
+- Expires: 2028-12-13
+- Offline copy: `~/.config/buddy-release/` (mode `0700`), containing
+  `buddy-archive-private.asc` (passphrase-protected export), `passphrase`,
+  `fingerprint`, and the GPG home
+- Public copy committed to the repository: `packaging/apt/buddy-archive-key.asc`
+
+The private key and its passphrase must never enter Git history, an issue, a
+release asset, or a chat message. Only the public key belongs in the repository.
+
+### Registering the secrets
+
+Use GitHub Actions secrets, not files in the repository:
+
+```bash
+gh secret set APT_SIGNING_KEY --repo sudomarc/Buddy \
+  < ~/.config/buddy-release/buddy-archive-private.asc
+gh secret set APT_SIGNING_KEY_ID --repo sudomarc/Buddy \
+  <<<"2C4C835729902B14745540D4615EB88727D1710D"
+gh secret set APT_SIGNING_KEY_PASSPHRASE --repo sudomarc/Buddy \
+  < ~/.config/buddy-release/passphrase
+```
+
+Configure them in the protected `github-pages` environment so that pull-request
+workflows cannot read them.
+
+| Secret | Required | Purpose |
+|---|---|---|
+| `APT_SIGNING_KEY` | yes | ASCII-armored private signing key |
+| `APT_SIGNING_KEY_ID` | yes | Full uppercase fingerprint of that key |
+| `APT_SIGNING_KEY_PASSPHRASE` | yes (this key has one) | Passed to `gpg` through a mode-0600 temporary file |
+
+The release job uses the `github-pages` environment and minimal permissions
+(`contents: write`, `pages: write`, `id-token: write`). It additionally refuses to
+publish when the imported key does not match the committed
+`packaging/apt/buddy-archive-key.asc`, and `scripts/build-apt-repo.sh` refuses to
+sign when `APT_EXPECTED_FINGERPRINT` does not match the key in use.
+
+### Generating a replacement key
+
+```bash
+gpg --quick-generate-key "BUDDY Archive <you@example.invalid>" ed25519 sign 2y
+gpg --armor --export-secret-keys <FINGERPRINT> > buddy-archive-private.asc
+gpg --armor --export <FINGERPRINT> > buddy-archive-public.asc
+```
+
+Keep the private key and passphrase in a protected secret store and in an offline
+copy. Never commit them or upload them as workflow artifacts.
+
+### Building a repository locally
+
+```bash
+APT_DIR=build/apt \
+APT_SIGNING_KEY_ID=2C4C835729902B14745540D4615EB88727D1710D \
+APT_SIGNING_KEY_PASSPHRASE="$(cat ~/.config/buddy-release/passphrase)" \
+APT_EXPECTED_FINGERPRINT=2C4C835729902B14745540D4615EB88727D1710D \
+  bash scripts/build-apt-repo.sh
+APT_ENABLED=1 APT_DIR=build/apt SITE_OUT=site node scripts/render-site.mjs
+node scripts/verify-site.mjs
+```
+
+The script writes `pool/main/b/buddy/`, per-architecture `Packages`/`Packages.gz`,
+a `Release` file with accurate hashes, both `InRelease` and `Release.gpg`, and
+`KEY.asc` plus `KEY.fingerprint`. It then verifies both signatures against a
+throwaway keyring that trusts only `KEY.asc`. The `Release` file must not hash
+itself.
+
+`scripts/verify-apt-repo.sh` generates an ephemeral key, builds the repository,
+configures an isolated APT root with `signed-by=`, runs `apt-get update`, checks
+`apt-cache policy buddy`, downloads the package, and finally confirms that APT
+rejects tampered metadata.
+
+## Publishing
+
+Pushing a tag that matches the canonical version starts `.github/workflows/release.yml`:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow:
+
+1. checks out the tag and validates the version;
+2. builds and verifies the `.deb`;
+3. imports the protected release key and builds the signed repository;
+4. renders the site from the same artifacts and verifies every local link;
+5. validates the repository with an isolated APT root;
+6. deploys `site/` to GitHub Pages;
+7. creates or updates the GitHub release with the `.deb` and checksums.
+
+Before the first tag:
+
+1. Enable Pages for the repository with **Source: GitHub Actions**.
+2. Create the `github-pages` environment and add the three signing secrets to it.
+3. Confirm `gh secret list --repo sudomarc/Buddy --env github-pages` shows them.
+
+The workflow must fail rather than publish unsigned metadata when signing secrets
+are missing or do not match the committed public key.
+
+Pull requests only run `.github/workflows/ci.yml`. They build and validate packages
+and the site with an ephemeral key, upload review artifacts, and have no Pages or
+release permissions. They never use `pull_request_target`.
+
+## Direct `.deb` fallback
+
+When no repository is published, users can install the exact release file:
+
+```bash
+sha256sum buddy_0.1.0_amd64.deb
+sudo apt install ./buddy_0.1.0_amd64.deb
+buddy --version
+```
+
+A local `.deb` install does not configure APT and does not receive automatic
+updates. The site renders this fallback only when the package file exists in
+`dist/`; it never invents a download link.
+
+## Rollback
+
+- Keep at least the previous known-good tag, GitHub release, and `.deb` files.
+- The APT pool may retain older versions; do not delete them during a rollback.
+- Re-run the release workflow for the previous tag with **Run workflow** and the
+  `tag` input. It rebuilds and redeploys the same signed layout.
+- If the site is broken but packages are valid, redeploy the previous tag. Do not
+  publish hand-edited indexes.
+- If a signing key is compromised, publish a rotation notice, revoke the old key,
+  replace the keyring on clients, and rebuild the repository with the new key.
+
+## Verification limits
+
+The release key exists and has been validated locally end to end (import →
+sign → verify against the published public key only), but the following remain
+unverified until the release workflow runs against real Pages and the protected
+secrets are registered:
+
+- GitHub Pages deployment and public URL;
+- public APT repository availability and signature;
+- `sudo apt install buddy` from the public repository;
+- upgrade from a previously published version;
+- arm64 package;
+- clean-container installs on Debian 12 and Ubuntu 22.04/24.04.
+
+Local verification covers the generated package, extracted binary, `dpkg`/APT
+simulation on the build host, an ephemeral signed repository, tamper rejection, the
+release-key fingerprint guard, and the rendered site.
