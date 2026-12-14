@@ -53,9 +53,9 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 
 - [x] Self-contained CLI surface with version, help, models, doctor, demo and run (VERIFIED LOCALLY).
 - [x] Debian amd64 package and signed APT repository generator with tamper checks (VERIFIED LOCALLY WITH EPHEMERAL KEY).
-- [x] Product site rendered from release metadata (VERIFIED LOCALLY; NOT DEPLOYED).
-- [x] PR validation and tag-only publication workflow (IMPLEMENTED; NOT YET EXECUTED WITH PRODUCTION SECRETS).
-- [ ] Production signing key, protected environment, Pages deployment, and public APT repository (NOT STARTED).
+- [x] Product site rendered from release metadata (VERIFIED; DEPLOYED).
+- [x] PR validation and tag-only publication workflow (VERIFIED; PR #8 and #10 released 0.1.0 and 0.1.1).
+- [x] Production signing key, protected environment, Pages deployment, and public APT repository (VERIFIED LIVE).
 - [ ] Clean install/upgrade/remove tests in disposable Debian and Ubuntu environments (NOT STARTED).
 - [ ] arm64 package (NOT STARTED).
 - [ ] Security review of native computer-control boundaries.
