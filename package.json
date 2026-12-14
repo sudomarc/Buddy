@@ -6,12 +6,14 @@
   "type": "module",
   "workspaces": ["packages/*"],
   "scripts": {
-    "typecheck": "tsc --noEmit -p packages/core/tsconfig.json",
-    "build": "tsc -p packages/core/tsconfig.json",
-    "test": "npm run build && node --test packages/core/tests/*.test.mjs",
+    "typecheck": "tsc --build --pretty false",
+    "build": "tsc --build --pretty false",
+    "test": "npm run build && node --test packages/core/tests/*.test.mjs packages/computer-x11/tests/*.test.mjs",
+    "test:x11": "npm run build && BUDDY_X11_INTEGRATION=1 node --test packages/computer-x11/tests/x11-integration.test.mjs",
     "demo": "npm run build && node packages/core/examples/core-demo.mjs"
   },
   "devDependencies": {
+    "@types/node": "^22.15.0",
     "typescript": "^5.8.3"
   },
   "engines": {

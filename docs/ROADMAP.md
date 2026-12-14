@@ -20,16 +20,18 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 - [ ] User-visible activity log, task cancellation and global stop control.
 - [ ] OS permission onboarding and per-tool permission settings.
 
-## Milestone 2 — Native Computer Use (NOT STARTED)
+## Milestone 2 — Native Computer Use (IN PROGRESS)
 
-- [ ] Real screen capture on the first supported desktop OS.
-- [ ] Pointer movement, clicks, double-click, drag and scroll.
-- [ ] Keyboard typing and shortcuts.
-- [ ] Window enumeration and focus control.
-- [ ] Display/window bounds, cancellation and visible emergency stop.
-- [ ] Vision-capable provider message types and image transport.
-- [ ] Screenshot-to-model visual reasoning and model-generated action loops.
-- [ ] Controlled desktop integration tests.
+- [x] Real screen capture on Linux X11 (VERIFIED).
+- [ ] Vision-capable provider message types and image transport (NOT STARTED).
+- [x] Pointer movement, clicks, double-click, drag and scroll on Linux X11 (VERIFIED).
+- [x] Keyboard typing and shortcuts on Linux X11 (VERIFIED).
+- [x] Window enumeration and focus control on Linux X11 (VERIFIED).
+- [x] Display/window bounds, cancellation and visible emergency stop on Linux X11 (VERIFIED).
+- [ ] OS permission/consent checks on platforms that expose them (NOT STARTED).
+- [x] Controlled native desktop integration tests on Linux X11 (VERIFIED).
+- [ ] Screenshot-to-model visual reasoning and model-generated action loops (NOT STARTED).
+- [ ] Native macOS and Windows adapters (NOT STARTED).
 
 ## Milestone 3 — Desktop agent workflows (NOT STARTED)
 
