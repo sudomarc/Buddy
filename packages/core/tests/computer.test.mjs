@@ -15,6 +15,8 @@ function createComputerController() {
     async pressKeys(keys, context) { calls.push({ action: 'pressKeys', keys, userId: context.userId }); },
     async listWindows(context) { calls.push({ action: 'listWindows', userId: context.userId }); return []; },
     async focusWindow(windowId, context) { calls.push({ action: 'focusWindow', windowId, userId: context.userId }); },
+    stop() { calls.push({ action: 'stop' }); },
+    reset() { calls.push({ action: 'reset' }); },
   };
 }
 

@@ -20,9 +20,36 @@ The shared TypeScript ComputerController is the boundary between the agent and a
 
 All tools are marked sensitive. The existing permission policy defaults to deny. Their declared JSON Schemas are compiled when registered, and model-generated arguments are rejected by schema validation and computer-specific checks before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
 
+## First native host: Linux X11
+
+The first implemented native host is Linux X11 (`@buddy/computer-x11`). Windows and macOS hosts are not implemented yet.
+
+### X11 host
+
+`packages/computer-x11` implements ComputerController for a running X11 session.
+
+- Required binaries: `xdotool`, `wmctrl`, `scrot`, `yad`, and optionally `xdpyinfo` for the XTEST capability check.
+- Startup checks: `DISPLAY` must be set, the session must be X11 (a Wayland session is rejected unless `allowXWayland` is explicitly enabled, and then only XWayland clients are controllable), the required binaries must be present, and XTEST must be exposed when `xdpyinfo` is available.
+- Screen capture: `scrot` writes a real PNG to a private temporary directory, the adapter verifies the PNG signature and IHDR dimensions, enforces a byte limit, and removes the temporary file.
+- Pointer and keyboard: `xdotool` performs moves, clicks, double-clicks, drags, wheel scroll, literal text entry through stdin and bounded key chords. Positive scroll deltas move down/right and negative deltas move up/left. Actions are serialized, and a failed drag releases the pressed button best-effort.
+- Windows: `wmctrl -l -p -G -x` supplies window metadata; `wmctrl -i -a` focuses a validated window and the adapter confirms the active window.
+- Bounds: every point and capture region is checked against the live display geometry before dispatch.
+- Cancellation and stop: agent cancellation and the emergency stop abort child processes, and `stop()` latches the controller until `reset()` is called.
+- Visible indication: an always-on-top, non-focus-stealing `yad` banner with a Stop button is shown while Buddy acts. The adapter fails closed if no indicator is available. An embedding desktop app may inject its own implementation of `ActivityIndicator`.
+
+The `xmessage` fallback was rejected because it takes keyboard focus, which would break typing workflows.
+
+Run the gated native integration tests on a real X11 desktop:
+
+```bash
+BUDDY_X11_INTEGRATION=1 npm run test:x11
+```
+
+These tests launch an `xev` window, drive it through the public controller API, verify real X11 events and pointer/window state, exercise cancellation and the visible stop button, and restore focus and pointer position afterward. They skip automatically when the environment variable is unset or no `DISPLAY` is present.
+
 ## Required native-host properties
 
-- OS permission checks for accessibility/input and screen capture.
+- OS permission checks for accessibility/input and screen capture. On X11 this consent model does not exist; the adapter documents that limitation and validates `DISPLAY`, required binaries and XTEST instead.
 - Actual display bounds and window validation.
 - Cancellation propagated from the agent runtime.
 - Visible indication while Buddy is controlling the computer.

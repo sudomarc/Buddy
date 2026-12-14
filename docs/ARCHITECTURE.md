@@ -8,14 +8,17 @@
 - security: explicit allow/ask/deny permission decisions.
 - memory: user-scoped contract and volatile in-memory reference implementation.
 - computer: typed desktop-control contract and validated tool registration for screenshots, pointer, mouse, keyboard and window operations.
+- computer-x11: first native host adapter implementing ComputerController on Linux X11 through xdotool, wmctrl and scrot, with a visible yad control banner and emergency stop.
 
 ## Computer Engine boundary
 
-ComputerController is the platform boundary. A desktop host must implement it using native OS APIs and return real screen captures and window metadata. The core package does not simulate input and does not contain a working OS-specific driver yet.
+ComputerController is the platform boundary. The core package defines the platform-neutral contract and does not synthesize input itself. A native host implements the contract using OS facilities and returns real screen captures and window metadata.
+
+The first implementation is `@buddy/computer-x11` for Linux X11 desktops. It drives `xdotool` for pointer, keyboard and display queries, `wmctrl` for window enumeration and focus, and `scrot` for real PNG screen captures. It refuses to start without `DISPLAY` and required binaries, verifies the XTEST extension, enforces real display and window bounds, serializes actions, propagates cancellation to child processes, and exposes `stop()`/`reset()` for a latching emergency stop. While controlling the computer it shows an always-on-top, non-focus-stealing `yad` banner with a Stop button; a visible indicator is required, so the adapter fails closed if `yad` is unavailable. An embedding desktop app may inject its own indicator instead.
 
 The initial tool adapter exposes screen capture (full screen or region), pointer movement, left/middle/right clicks and double-click, drag, scroll, literal text entry, bounded key chords, window listing and window focus.
 
-All computer tools are classified as sensitive. The permission policy defaults to deny, so no computer action runs until the user explicitly grants the relevant tool permission. Arguments are validated against the registered JSON Schema and then by computer-specific checks before dispatch. A native host must additionally enforce OS permission state, actual display/window bounds, cancellation and a visible emergency stop.
+All computer tools are classified as sensitive. The permission policy defaults to deny, so no computer action runs until the user explicitly grants the relevant tool permission. Arguments are validated against the registered JSON Schema and then by computer-specific checks before dispatch. The X11 host additionally enforces display/window bounds, cancellation and the visible emergency stop. X11 has no per-application screen-recording or accessibility consent model comparable to macOS, so the adapter cannot request or verify an OS-level grant; this limitation is documented rather than simulated.
 
 Screen captures contain image bytes, but the provider message contract currently supports text only. Vision transport and model capability checks must be implemented before screenshots can be sent to a model for visual reasoning. Returning screenshot bytes from a tool is not end-to-end computer vision.
 
@@ -28,7 +31,10 @@ Screen captures contain image bytes, but the provider message contract currently
 - Tool schemas use Ajv's draft-07 dialect with standard format validation. Schemas that are invalid or use unsupported keywords are rejected when a tool is registered.
 - Confirmation-required actions stop the agent. A confirmation UI/approval callback is not implemented yet.
 - No desktop or mobile UI exists yet.
-- No native computer-control driver exists yet; cursor, keyboard, mouse, screenshot and window actions are contracts awaiting platform implementations.
+- Native computer control currently supports Linux X11 only. Wayland-native windows, macOS and Windows adapters are not implemented. Wayland sessions can opt in to controlling XWayland clients only.
+- The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
+- The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
+- Screenshot bytes are not yet transported to vision-capable models.
 
 ## Tool execution safety
 
@@ -39,5 +45,5 @@ ToolRegistry compiles each tool's declared parameters schema when the tool is re
 1. Add secure credential storage behind a platform-neutral interface.
 2. Add durable local memory storage and a migration strategy.
 3. Add provider capability declarations, vision transport and provider-specific adapters.
-4. Implement native desktop ComputerController adapters and emergency stop.
+4. Add macOS and Windows ComputerController adapters and native Wayland support; wire the X11 adapter into a desktop shell with user-visible activity and stop controls.
 5. Connect a mobile client after the desktop host boundary is reliable.

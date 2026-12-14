@@ -27,17 +27,29 @@ export interface ComputerController {
   pressKeys(keys: string[], context: ToolContext): Promise<void>;
   listWindows(context: ToolContext): Promise<ComputerWindow[]>;
   focusWindow(windowId: string, context: ToolContext): Promise<void>;
+  /** Immediately halt in-flight native actions and latch the host until reset. */
+  stop(): void;
+  /** Re-enable native control after an emergency stop. */
+  reset(): void;
 }
 
-const maxCoordinate = 32_767;
-const maxTextLength = 10_000;
-const maxScrollDelta = 10_000;
-const allowedKeys = new Set([
+export const COMPUTER_MAX_COORDINATE = 32_767;
+export const COMPUTER_MAX_REGION_SIZE = 16_384;
+export const COMPUTER_MAX_TEXT_LENGTH = 10_000;
+export const COMPUTER_MAX_SCROLL_DELTA = 10_000;
+export const COMPUTER_MAX_CHORD_LENGTH = 4;
+export const COMPUTER_KEY_NAMES: readonly string[] = Object.freeze([
   "CTRL", "ALT", "SHIFT", "META", "ENTER", "TAB", "ESC", "SPACE", "BACKSPACE", "DELETE",
   "HOME", "END", "PAGEUP", "PAGEDOWN", "ARROWUP", "ARROWDOWN", "ARROWLEFT", "ARROWRIGHT",
   ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""),
   ...Array.from({ length: 24 }, (_, index) => "F" + (index + 1)),
 ]);
+const maxCoordinate = COMPUTER_MAX_COORDINATE;
+const maxTextLength = COMPUTER_MAX_TEXT_LENGTH;
+const maxScrollDelta = COMPUTER_MAX_SCROLL_DELTA;
+const maxRegionSize = COMPUTER_MAX_REGION_SIZE;
+const maxChordLength = COMPUTER_MAX_CHORD_LENGTH;
+const allowedKeys = new Set(COMPUTER_KEY_NAMES);
 
 function asObject(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new TypeError(label + " must be an object.");
@@ -89,8 +101,8 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
         properties: {
           x: { type: "integer", minimum: 0, maximum: maxCoordinate },
           y: { type: "integer", minimum: 0, maximum: maxCoordinate },
-          width: { type: "integer", minimum: 1, maximum: 16384 },
-          height: { type: "integer", minimum: 1, maximum: 16384 },
+          width: { type: "integer", minimum: 1, maximum: maxRegionSize },
+          height: { type: "integer", minimum: 1, maximum: maxRegionSize },
         },
         required: ["x", "y", "width", "height"], additionalProperties: false,
       } }),
@@ -104,7 +116,7 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       const y = coordinate(region.y, "region.y");
       const width = coordinate(region.width, "region.width");
       const height = coordinate(region.height, "region.height");
-      if (width < 1 || height < 1 || width > 16384 || height > 16384) throw new TypeError("region width and height must be between 1 and 16384 pixels.");
+      if (width < 1 || height < 1 || width > maxRegionSize || height > maxRegionSize) throw new TypeError("region width and height must be between 1 and " + maxRegionSize + " pixels.");
       if (x + width - 1 > maxCoordinate || y + height - 1 > maxCoordinate) throw new TypeError("region extends beyond the supported screen coordinate range.");
       return controller.captureScreen({ x, y, width, height }, context);
     }),
@@ -155,11 +167,11 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
     }),
     tool({
       name: "computer_press_keys", description: "Press a key or chord, e.g. [CTRL, L] or [ENTER]. Supports modifiers, letters, digits, navigation keys and F1-F24.",
-      parameters: schema({ keys: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" } } }, ["keys"]),
+      parameters: schema({ keys: { type: "array", minItems: 1, maxItems: maxChordLength, items: { type: "string" } } }, ["keys"]),
     }, async (args, context) => {
       const input = asObject(args, "press_keys arguments");
       onlyKeys(input, ["keys"], "press_keys arguments");
-      if (!Array.isArray(input.keys) || input.keys.length < 1 || input.keys.length > 4) throw new TypeError("keys must contain between 1 and 4 key names.");
+      if (!Array.isArray(input.keys) || input.keys.length < 1 || input.keys.length > maxChordLength) throw new TypeError("keys must contain between 1 and " + maxChordLength + " key names.");
       const keys = input.keys.map((item) => {
         if (typeof item !== "string" || !allowedKeys.has(item.toUpperCase())) throw new TypeError("Unsupported key name.");
         return item.toUpperCase();
