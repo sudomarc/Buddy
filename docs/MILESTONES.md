@@ -56,10 +56,10 @@ Acceptance: mobile operates independently for supported features and securely de
 - [x] Self-contained BUDDY CLI with version/help/doctor/demo/models/run and tests (VERIFIED LOCALLY).
 - [x] Debian amd64 package with metadata, man page, completion, copyright, and no maintainer scripts (VERIFIED LOCALLY).
 - [x] Signed APT repository generator with `InRelease`, `Release.gpg`, isolated APT install test, and tamper rejection (VERIFIED LOCALLY WITH EPHEMERAL KEY).
-- [x] Product site generated from release metadata with install/update/uninstall/compatibility/troubleshooting content (VERIFIED LOCALLY).
-- [x] PR CI builds and validates packages and site without publishing; tag/manual workflow publishes only with protected signing secrets (IMPLEMENTED, NOT YET EXECUTED).
-- [ ] Production signing key and protected environment secrets configured (NOT STARTED).
-- [ ] GitHub Pages deployment and public APT repository verified (NOT STARTED).
+- [x] Product site generated from release metadata with install/update/uninstall/compatibility/troubleshooting content (VERIFIED AND DEPLOYED).
+- [x] PR CI builds and validates packages and site without publishing; tag/manual workflow publishes only with protected signing secrets (VERIFIED: 0.1.0 and 0.1.1 published).
+- [x] Production signing key and protected environment secrets configured (VERIFIED).
+- [x] GitHub Pages deployment and public APT repository verified (VERIFIED: candidate 0.1.1 over HTTPS, signatures good).
 - [ ] Clean Debian/Ubuntu container install, upgrade, remove, and purge tests for each advertised architecture (NOT STARTED).
 - [ ] arm64 package built and tested (NOT STARTED).
 - [ ] Native security review and threat model.

@@ -17,7 +17,9 @@ static product site.
 | Licence | MIT |
 | Built architecture | `amd64` (Linux x64) |
 | Intended site | https://sudomarc.github.io/Buddy |
+| Site status | LIVE (GitHub Pages, source "GitHub Actions") |
 | Intended APT URL | https://sudomarc.github.io/Buddy/apt |
+| APT repository status | LIVE and signed (`stable/main`, `amd64`) |
 | APT suite / component | `stable` / `main` |
 | Keyring path | `/etc/apt/keyrings/buddy.gpg` |
 | APT signing key | Ed25519, UID `BUDDY Archive <177128114+sudomarc@users.noreply.github.com>` |
@@ -25,9 +27,12 @@ static product site.
 | Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
 | Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
 
-No signing secret is configured in GitHub yet and Pages is not enabled, so the
-repository is still not published. A local build therefore renders a site that
-explicitly says APT setup is not enabled, and only offers the verified direct `.deb`.
+The site and the signed APT repository are live. `buddy 0.1.1` is published:
+`apt-cache policy buddy` returns candidate `0.1.1` from
+`https://sudomarc.github.io/Buddy/apt stable/main amd64`, and the `.deb` fetched
+through APT matches the SHA-256 published on the site and on the GitHub release.
+A local build without `APT_ENABLED=1` still renders the APT-disabled page, which is
+only a validation artifact and is never deployed.
 
 ## Versioning
 
@@ -224,18 +229,20 @@ updates. The site renders this fallback only when the package file exists in
 
 ## Verification limits
 
-The release key exists and has been validated locally end to end (import →
-sign → verify against the published public key only), but the following remain
-unverified until the release workflow runs against real Pages and the protected
-secrets are registered:
+The release key was validated locally end to end (import → sign → verify against
+the published public key only), and `v0.1.1` was published and re-checked afterwards.
+Verified after publishing:
 
-- GitHub Pages deployment and public URL;
-- public APT repository availability and signature;
-- `sudo apt install buddy` from the public repository;
-- upgrade from a previously published version;
-- arm64 package;
-- clean-container installs on Debian 12 and Ubuntu 22.04/24.04.
+- the site is live and renders the 0.1.1 release with the APT instructions;
+- `InRelease` and `Release.gpg` verify against the published public key over HTTPS;
+- a clean APT client with only the scoped keyring resolves candidate `0.1.1` and downloads the package;
+- the `.deb` fetched through APT and the `.deb` attached to the GitHub release both match the published checksums;
+- install → upgrade → purge was executed in an isolated `fakeroot` dpkg root from 0.1.0 to 0.1.1 inside the release workflow.
 
-Local verification covers the generated package, extracted binary, `dpkg`/APT
-simulation on the build host, an ephemeral signed repository, tamper rejection, the
-release-key fingerprint guard, and the rendered site.
+Still not verified here:
+
+- a real root `sudo apt install buddy` / `apt upgrade` on a live machine (the isolated root uses `--force-depends` because it has no base system; real dependency resolution is covered by `apt-get --simulate`);
+- arm64 package (not built);
+- clean Debian 12 / Ubuntu 22.04 installs — only Debian 13 (trixie) amd64 was used as the build and smoke-test host;
+- rollback to an earlier version from the public pool, which no longer contains the previous `.deb` once a newer release replaces it (rebuild the old tag instead);
+- automatic key rotation (documented, not implemented).
