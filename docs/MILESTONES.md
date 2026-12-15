@@ -91,6 +91,6 @@ The checkboxes above describe verified product work. The linked issues carry the
 | M4 | [#17](https://github.com/sudomarc/Buddy/issues/17) | Secure mobile companion |
 | M5 | [#18](https://github.com/sudomarc/Buddy/issues/18) | Release hardening and platform verification |
 
-Suggested dependency order: #3 → #2; #19 → #5; #2 + #3 → #4; #4 + #5 + #14 → #15; then #16 and #17; complete #18 after shipped surfaces stabilize. Re-check live issue dependencies before each task.
+Suggested dependency order: complete #3 before #2; #19 can proceed in parallel with M0 and should be ready for provider-dependent desktop work; #2 + #3 unblock #4; #5 builds on the existing X11 host and its own vision/image contract (it does not depend on #19); #14 can proceed independently; #4 + #5 + #14 unblock #15; #5 unblocks #16; #4 + #15 unblock #17; complete #18 after shipped surfaces stabilize. Re-check live issue dependencies before each task.
 
 Issue checklist items and roadmap boxes may be checked only after implementation and the stated verification actually pass. Never close an issue because work is planned, a PR is open, or a test was skipped.
