@@ -84,7 +84,28 @@ function toAnthropicMessage(message: ChatMessage): AnthropicMessage {
   if (message.role === "assistant" && message.toolCalls?.length) {
     const content: AnthropicMessage["content"] = [];
     if (message.content) {
-      content.push({ type: "text", text: message.content });
+      if (typeof message.content === "string") {
+        content.push({ type: "text", text: message.content });
+      } else {
+        // Handle multi-part content
+        for (const part of message.content) {
+          if (part.type === "text") {
+            content.push({ type: "text", text: part.text });
+          } else if (part.type === "image" || part.type === "image_url") {
+            const url = part.type === "image"
+              ? `data:${part.source.media_type};base64,${part.source.data}`
+              : part.image_url.url;
+            content.push({
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: part.type === "image" ? part.source.media_type : "image/jpeg",
+                data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+              },
+            });
+          }
+        }
+      }
     }
     for (const call of message.toolCalls) {
       content.push({
@@ -94,7 +115,35 @@ function toAnthropicMessage(message: ChatMessage): AnthropicMessage {
     }
     return { role: "assistant", content };
   }
+
+  if (Array.isArray(message.content)) {
+    const content: AnthropicMessage["content"] = [];
+    for (const part of message.content) {
+      if (part.type === "text") {
+        content.push({ type: "text", text: part.text });
+      } else if (part.type === "image" || part.type === "image_url") {
+        const url = part.type === "image"
+          ? `data:${part.source.media_type};base64,${part.source.data}`
+          : part.image_url.url;
+        content.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: part.type === "image" ? part.source.media_type : "image/jpeg",
+            data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+          },
+        });
+      }
+    }
+    return { role: message.role === "system" ? "user" : message.role, content };
+  }
   return { role: message.role === "system" ? "user" : message.role, content: message.content };
+}
+
+function extractBase64FromDataUrl(dataUrl: string): string {
+  const match = dataUrl.match(/^data:[^;]+;base64,(.+)$/);
+  if (!match) throw new Error("Invalid data URL format");
+  return match[1];
 }
 
 function fromAnthropicResponse(response: AnthropicResponse): ProviderResponse {
