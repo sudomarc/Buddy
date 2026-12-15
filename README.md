@@ -12,7 +12,7 @@ The first native host, `@buddy/computer-x11`, implements real computer control o
 
 `@buddy/cli` provides the installable product surface. `buddy` starts the interactive terminal interface: a conversational agent loop with a line editor, streamed replies, arrow-key provider and model pickers, and hidden API-key entry. The same management is available without a terminal through `buddy auth login|list|logout`, `buddy providers`, `buddy models` and `buddy run`. Provider keys are stored in an owner-only file (`0600`) under `~/.config/buddy`, are never printed, and are shown only as a short sha256 fingerprint.
 
-The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: `buddy 0.1.2` is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [v0.1.2 release page](https://github.com/sudomarc/Buddy/releases/tag/v0.1.2). See `docs/RELEASING.md` for the exact procedure and current limits.
+The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: `buddy 0.1.3` is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [v0.1.3 release page](https://github.com/sudomarc/Buddy/releases/tag/v0.1.3). See `docs/RELEASING.md` for the exact procedure and current limits.
 
 ## Requirements
 
