@@ -26,6 +26,7 @@ export {
 export {
   FileVault,
   createFileVault,
+  FileVaultConfig,
 } from "./file-vault.js";
 
 export {

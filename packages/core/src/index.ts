@@ -7,9 +7,9 @@ export * from "./providers/google.js";
 export * from "./providers/types.js";
 export * from "./security/policy.js";
 export * from "./vault/index.js";
+export * from "./tools/types.js";
 export {
   ToolArgumentValidationError,
   ToolSchemaError,
   type ToolArgumentIssue,
 } from "./tools/schema.js";
-export * from "./tools/types.js";
