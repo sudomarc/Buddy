@@ -1,10 +1,10 @@
 export * from "./agent/runtime.js";
 export * from "./computer/index.js";
-export * from "./memory/in-memory-store.js";
-export * from "./memory/types.js";
+export * from "./memory/index.js";
 export * from "./providers/openai-compatible.js";
 export * from "./providers/types.js";
 export * from "./security/policy.js";
+export * from "./vault/index.js";
 export {
   ToolArgumentValidationError,
   ToolSchemaError,

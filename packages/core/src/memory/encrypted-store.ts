@@ -1,0 +1,405 @@
+import { readFile, writeFile, mkdir, unlink, stat, rename } from "node:fs/promises";
+import { dirname } from "node:path";
+import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import type { CreateMemoryInput, MemoryRecord, MemoryStore } from "./types.js";
+import type { CredentialVault, VaultCredential } from "../vault/types.js";
+
+/** Configuration for the encrypted memory store. */
+export interface EncryptedMemoryStoreConfig {
+  /** Path to the memory data file. */
+  dataPath: string;
+  /** Vault for storing/retrieving encryption keys. */
+  vault: CredentialVault;
+  /** Application name for vault key namespacing. */
+  appName: string;
+  /** Current time function (for testing). */
+  now?: () => Date;
+}
+
+/** Internal encrypted record stored on disk. */
+interface EncryptedRecord {
+  id: string;
+  userId: string;
+  /** Encrypted content (base64). */
+  content: string;
+  /** Auth tag for content (base64). */
+  contentTag: string;
+  /** Encrypted category (base64). */
+  category: string;
+  /** Auth tag for category (base64). */
+  categoryTag: string;
+  /** Encrypted source if present (base64). */
+  source?: string;
+  /** Auth tag for source (base64). */
+  sourceTag?: string;
+  /** IV used for encryption (base64). */
+  iv: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** On-disk storage format. */
+interface MemoryDataFile {
+  version: 1;
+  records: Record<string, EncryptedRecord>;
+}
+
+/** Durable encrypted memory store implementation.
+ *
+ * Encryption: AES-256-GCM with per-user keys stored in the vault.
+ * Each user gets a unique encryption key derived from a master key
+ * stored in the vault, combined with the user ID.
+ */
+export class EncryptedMemoryStore implements MemoryStore {
+  private readonly config: EncryptedMemoryStoreConfig;
+  private readonly dataPath: string;
+  private readonly vault: CredentialVault;
+  private readonly appName: string;
+  private readonly now: () => Date;
+  private cache: Map<string, MemoryRecord> | null = null;
+  private cacheValid = false;
+
+  constructor(config: EncryptedMemoryStoreConfig) {
+    this.config = config;
+    this.dataPath = config.dataPath;
+    this.vault = config.vault;
+    this.appName = config.appName;
+    this.now = config.now ?? (() => new Date());
+  }
+
+  /** Initialize the store (create directory, load data). */
+  async initialize(): Promise<void> {
+    await mkdir(dirname(this.dataPath), { recursive: true });
+    await this.loadCache();
+  }
+
+  /** Load and decrypt all records into memory cache. */
+  private async loadCache(): Promise<void> {
+    this.cache = new Map();
+
+    try {
+      const raw = await readFile(this.dataPath, "utf8");
+      const data = JSON.parse(raw) as MemoryDataFile;
+
+      if (data.version !== 1) {
+        throw new Error(`Unsupported memory data version: ${data.version}`);
+      }
+
+      // We don't decrypt all records upfront - decrypt on demand
+      // Just build an index of record keys
+      for (const [key, record] of Object.entries(data.records)) {
+        // Store encrypted record in cache with a marker
+        this.cache.set(key, { __encrypted: true, ...record } as any);
+      }
+    } catch (err) {
+      const error = err as NodeJS.ErrnoException;
+      if (error.code !== "ENOENT") throw err;
+      // File doesn't exist yet - empty store
+    }
+
+    this.cacheValid = true;
+  }
+
+  /** Get or create the encryption key for a user. */
+  private async getUserKey(userId: string): Promise<Uint8Array> {
+    const keyId = `memory-key-${this.appName}-${userId}`;
+
+    // Try to get existing key from vault
+    const existing = await this.vault.get(keyId);
+    if (existing.ok && existing.value) {
+      const keyBytes = Buffer.from(existing.value.secret, "base64");
+      if (keyBytes.length === 32) return keyBytes;
+    }
+
+    // Generate new key and store in vault
+    const newKey = randomBytes(32);
+    const credential: VaultCredential = {
+      id: keyId,
+      label: `Memory encryption key for user ${userId}`,
+      secret: Buffer.from(newKey).toString("base64"),
+      metadata: { purpose: "memory-encryption", userId },
+      createdAt: this.now().toISOString(),
+      updatedAt: this.now().toISOString(),
+    };
+
+    const result = await this.vault.set(credential);
+    if (!result.ok) {
+      throw new Error(`Failed to store memory encryption key: ${result.error?.message}`);
+    }
+
+    return newKey;
+  }
+
+  /** Derive a record-specific key from the user key. */
+  private deriveRecordKey(userKey: Uint8Array, userId: string, recordId: string): Uint8Array {
+    const hash = createHash("sha256");
+    hash.update(userKey);
+    hash.update(userId);
+    hash.update(recordId);
+    return hash.digest();
+  }
+
+  /** Encrypt a string using AES-256-GCM. */
+  private encrypt(plaintext: string, key: Uint8Array, iv?: Uint8Array): { ciphertext: string; iv: string; tag: string } {
+    const encryptionIv = iv ?? randomBytes(12); // 96-bit IV for GCM
+    const cipher = createCipheriv("aes-256-gcm", key, encryptionIv);
+    const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return {
+      ciphertext: ciphertext.toString("base64"),
+      iv: encryptionIv.toString("base64"),
+      tag: tag.toString("base64"),
+    };
+  }
+
+  /** Decrypt a string using AES-256-GCM. */
+  private decrypt(ciphertext: string, iv: string, tag: string, key: Uint8Array): string {
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+    decipher.setAuthTag(Buffer.from(tag, "base64"));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(ciphertext, "base64")),
+      decipher.final(),
+    ]);
+    return plaintext.toString("utf8");
+  }
+
+  /** Get the cache key for a record. */
+  private cacheKey(userId: string, id: string): string {
+    return `${userId}\u0000${id}`;
+  }
+
+  /** Decrypt a cached encrypted record. */
+  private async decryptRecord(userId: string, encrypted: EncryptedRecord): Promise<MemoryRecord> {
+    const userKey = await this.getUserKey(userId);
+    const recordKey = this.deriveRecordKey(userKey, userId, encrypted.id);
+
+    const content = this.decrypt(encrypted.content, encrypted.iv, encrypted.contentTag, recordKey);
+    const category = this.decrypt(encrypted.category, encrypted.iv, encrypted.categoryTag, recordKey);
+    const source = encrypted.source
+      ? this.decrypt(encrypted.source, encrypted.iv, encrypted.sourceTag!, recordKey)
+      : undefined;
+
+    return {
+      id: encrypted.id,
+      userId: encrypted.userId,
+      content,
+      category: category as MemoryRecord["category"],
+      createdAt: encrypted.createdAt,
+      updatedAt: encrypted.updatedAt,
+      ...(source ? { source } : {}),
+    };
+  }
+
+  /** Encrypt a record for storage. */
+  private async encryptRecord(
+    userId: string,
+    id: string,
+    content: string,
+    category: MemoryRecord["category"],
+    source: string | undefined,
+    createdAt: string,
+    updatedAt: string,
+  ): Promise<EncryptedRecord> {
+    const userKey = await this.getUserKey(userId);
+    const recordKey = this.deriveRecordKey(userKey, userId, id);
+
+    // Use the same IV for all fields of this record
+    const iv = randomBytes(12);
+
+    const encryptedContent = this.encrypt(content, recordKey, iv);
+    const encryptedCategory = this.encrypt(category, recordKey, iv);
+    const encryptedSource = source ? this.encrypt(source, recordKey, iv) : undefined;
+
+    return {
+      id,
+      userId,
+      content: encryptedContent.ciphertext,
+      contentTag: encryptedContent.tag,
+      category: encryptedCategory.ciphertext,
+      categoryTag: encryptedCategory.tag,
+      source: encryptedSource?.ciphertext,
+      sourceTag: encryptedSource?.tag,
+      iv: encryptedContent.iv,
+      createdAt,
+      updatedAt,
+    };
+  }
+
+  /** Write the entire cache to disk. */
+  private async writeCache(): Promise<void> {
+    if (!this.cache) return;
+
+    const data: MemoryDataFile = {
+      version: 1,
+      records: {},
+    };
+
+    for (const [key, record] of this.cache.entries()) {
+      // Only store fully encrypted records
+      if (record && typeof record === "object" && "__encrypted" in record) {
+        const { __encrypted, ...encryptedRecord } = record as any;
+        data.records[key] = encryptedRecord;
+      }
+    }
+
+    const tmpPath = `${this.dataPath}.${process.pid}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+    await rename(tmpPath, this.dataPath);
+  }
+
+  async create(input: CreateMemoryInput): Promise<MemoryRecord> {
+    await this.ensureCacheLoaded();
+
+    const key = this.cacheKey(input.userId, input.id);
+    if (this.cache?.has(key)) {
+      throw new Error("A memory with this ID already exists for this user.");
+    }
+    if (!input.content.trim()) throw new TypeError("Memory content cannot be empty.");
+
+    const timestamp = this.now().toISOString();
+    const encrypted = await this.encryptRecord(
+      input.userId,
+      input.id,
+      input.content.trim(),
+      input.category,
+      input.source,
+      timestamp,
+      timestamp,
+    );
+
+    this.cache!.set(key, { __encrypted: true, ...encrypted } as any);
+    await this.writeCache();
+
+    return {
+      id: input.id,
+      userId: input.userId,
+      content: input.content.trim(),
+      category: input.category,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      ...(input.source ? { source: input.source } : {}),
+    };
+  }
+
+  async get(userId: string, id: string): Promise<MemoryRecord | undefined> {
+    await this.ensureCacheLoaded();
+
+    const key = this.cacheKey(userId, id);
+    const cached = this.cache?.get(key);
+
+    if (!cached) return undefined;
+    if (!("__encrypted" in cached)) return cached as MemoryRecord;
+
+    // Decrypt on demand
+    const decrypted = await this.decryptRecord(userId, cached as any);
+    // Update cache with decrypted version for subsequent reads
+    this.cache!.set(key, decrypted);
+    return decrypted;
+  }
+
+  async list(userId: string): Promise<MemoryRecord[]> {
+    await this.ensureCacheLoaded();
+
+    const results: MemoryRecord[] = [];
+
+    for (const [key, cached] of this.cache!.entries()) {
+      if (!key.startsWith(`${userId}\u0000`)) continue;
+
+      if (!("__encrypted" in cached)) {
+        results.push(cached as MemoryRecord);
+      } else {
+        const decrypted = await this.decryptRecord(userId, cached as any);
+        this.cache!.set(key, decrypted);
+        results.push(decrypted);
+      }
+    }
+
+    return results;
+  }
+
+  async update(userId: string, id: string, content: string): Promise<MemoryRecord | undefined> {
+    await this.ensureCacheLoaded();
+
+    if (!content.trim()) throw new TypeError("Memory content cannot be empty.");
+
+    const key = this.cacheKey(userId, id);
+    const cached = this.cache?.get(key);
+
+    if (!cached) return undefined;
+
+    // Get the existing record (decrypt if needed)
+    const existing = "__encrypted" in cached
+      ? await this.decryptRecord(userId, cached as any)
+      : (cached as MemoryRecord);
+
+    const updatedAt = this.now().toISOString();
+    const encrypted = await this.encryptRecord(
+      userId,
+      id,
+      content.trim(),
+      existing.category,
+      existing.source,
+      existing.createdAt,
+      updatedAt,
+    );
+
+    this.cache!.set(key, { __encrypted: true, ...encrypted } as any);
+    await this.writeCache();
+
+    return {
+      ...existing,
+      content: content.trim(),
+      updatedAt,
+    };
+  }
+
+  async delete(userId: string, id: string): Promise<boolean> {
+    await this.ensureCacheLoaded();
+
+    const key = this.cacheKey(userId, id);
+    const deleted = this.cache?.delete(key);
+
+    if (deleted) {
+      await this.writeCache();
+    }
+
+    return deleted ?? false;
+  }
+
+  async search(userId: string, query: string): Promise<MemoryRecord[]> {
+    await this.ensureCacheLoaded();
+
+    const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+
+    const results: MemoryRecord[] = [];
+
+    for (const [key, cached] of this.cache!.entries()) {
+      if (!key.startsWith(`${userId}\u0000`)) continue;
+
+      const record = "__encrypted" in cached
+        ? await this.decryptRecord(userId, cached as any)
+        : (cached as MemoryRecord);
+
+      const text = record.content.toLocaleLowerCase();
+      if (terms.every((term) => text.includes(term))) {
+        results.push(record);
+      }
+    }
+
+    return results;
+  }
+
+  /** Ensure cache is loaded. */
+  private async ensureCacheLoaded(): Promise<void> {
+    if (!this.cacheValid) {
+      await this.loadCache();
+    }
+  }
+
+  /** Close the store and clear cache. */
+  async close(): Promise<void> {
+    this.cache = null;
+    this.cacheValid = false;
+  }
+}

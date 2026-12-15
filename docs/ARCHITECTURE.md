@@ -82,7 +82,7 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - Screenshot bytes are not yet transported to vision-capable models.
 - The CLI exposes only `get_time`; desktop-control tools and persistent memory are not wired into it.
 - The packaged CLI supports Linux amd64 only. arm64 build support exists in the builder but is not built or tested by the release workflow.
-- No production signing key, public APT repository, or Pages deployment is configured in this repository yet.
+- Production signing key, public APT repository (`stable/main` amd64), and GitHub Pages deployment are configured and verified live for v0.1.3.
 - Clean install/upgrade/remove has not been executed in disposable Debian/Ubuntu containers; local verification uses extraction plus `dpkg`/APT simulation and an isolated APT client.
 
 ## Tool execution safety
