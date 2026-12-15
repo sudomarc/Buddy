@@ -1,15 +1,15 @@
 /**
  * Built-in provider catalog.
  *
- * Every entry speaks the OpenAI-compatible chat-completions protocol, which is
- * the only protocol `@buddy/core` implements today. Native Anthropic and Google
- * endpoints are deliberately absent: listing them would promise an adapter that
- * does not exist. `custom` covers any other OpenAI-compatible endpoint.
+ * Includes both OpenAI-compatible endpoints and native adapters for Anthropic
+ * and Google. The protocol field indicates which adapter to use.
  */
+export type ProviderProtocol = "openai-compatible" | "anthropic" | "google";
+
 export interface ProviderDefinition {
   id: string;
   label: string;
-  /** Base URL for the OpenAI-compatible API, without a trailing slash. */
+  /** Base URL for the API, without a trailing slash. */
   baseUrl: string;
   /** Environment variables that may supply the API key, in priority order. */
   env: string[];
@@ -19,6 +19,8 @@ export interface ProviderDefinition {
   local: boolean;
   /** One-line description shown in the provider picker. */
   note: string;
+  /** Protocol adapter to use for this provider. */
+  protocol: ProviderProtocol;
 }
 
 export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
@@ -30,6 +32,27 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "api.openai.com/v1",
+    protocol: "openai-compatible",
+  },
+  {
+    id: "anthropic",
+    label: "Anthropic",
+    baseUrl: "https://api.anthropic.com/v1",
+    env: ["ANTHROPIC_API_KEY"],
+    requiresKey: true,
+    local: false,
+    note: "Claude models (native adapter)",
+    protocol: "anthropic",
+  },
+  {
+    id: "google",
+    label: "Google",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    env: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+    requiresKey: true,
+    local: false,
+    note: "Gemini models (native adapter)",
+    protocol: "google",
   },
   {
     id: "openrouter",
@@ -39,6 +62,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "One key, many models.",
+    protocol: "openai-compatible",
   },
   {
     id: "groq",
@@ -48,6 +72,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "Fast OpenAI-compatible inference.",
+    protocol: "openai-compatible",
   },
   {
     id: "deepseek",
@@ -57,6 +82,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "OpenAI-compatible DeepSeek models.",
+    protocol: "openai-compatible",
   },
   {
     id: "mistral",
@@ -66,6 +92,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "OpenAI-compatible Mistral models.",
+    protocol: "openai-compatible",
   },
   {
     id: "together",
@@ -75,6 +102,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "Hosted open models.",
+    protocol: "openai-compatible",
   },
   {
     id: "xai",
@@ -84,6 +112,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: true,
     local: false,
     note: "OpenAI-compatible Grok models.",
+    protocol: "openai-compatible",
   },
   {
     id: "ollama",
@@ -93,6 +122,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: false,
     local: true,
     note: "Local models; no key needed.",
+    protocol: "openai-compatible",
   },
   {
     id: "lmstudio",
@@ -102,6 +132,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: false,
     local: true,
     note: "Local models; no key needed.",
+    protocol: "openai-compatible",
   },
   {
     id: "vllm",
@@ -111,6 +142,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: false,
     local: true,
     note: "Local OpenAI-compatible server.",
+    protocol: "openai-compatible",
   },
   {
     id: "custom",
@@ -120,6 +152,7 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: false,
     local: false,
     note: "Any OpenAI-compatible base URL.",
+    protocol: "openai-compatible",
   },
 ];
 

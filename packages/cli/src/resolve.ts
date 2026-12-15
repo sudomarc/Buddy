@@ -1,9 +1,12 @@
 import { UsageError } from "./args.js";
 import { resolveProviderDefinition } from "./config/active.js";
-import type { ProviderDefinition } from "./config/catalog.js";
+import type { ProviderDefinition, ProviderProtocol } from "./config/catalog.js";
 import { resolveCredential, type ResolvedCredential } from "./config/credentials.js";
 import { readAuth, readConfig } from "./config/store.js";
 import { DEFAULT_API_KEY_ENV } from "./runtime.js";
+import { OpenAICompatibleProvider } from "@buddy/core";
+import { AnthropicProvider } from "@buddy/core";
+import { GoogleProvider } from "@buddy/core";
 
 export interface TargetRequest {
   /** Overrides the endpoint of the selected provider. */
@@ -24,6 +27,8 @@ export interface ResolvedTarget {
   credential: ResolvedCredential;
   /** The model to use, when one was requested or configured. */
   model?: string;
+  /** The instantiated provider adapter. */
+  adapter: OpenAICompatibleProvider | AnthropicProvider | GoogleProvider;
 }
 
 /**
@@ -55,6 +60,7 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
       requiresKey: false,
       local: false,
       note: "",
+      protocol: "openai-compatible",
     };
   } else {
     throw new UsageError(
@@ -66,6 +72,35 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
     ...(request.explicitEnvName ? { explicitEnvName: request.explicitEnvName } : {}),
   });
 
+  // Create the appropriate provider adapter based on protocol
+  const protocol = (provider as ProviderDefinition & { protocol?: ProviderProtocol }).protocol ?? "openai-compatible";
+  let adapter: OpenAICompatibleProvider | AnthropicProvider | GoogleProvider;
+
+  switch (protocol) {
+    case "anthropic":
+      adapter = new AnthropicProvider({
+        baseUrl: provider.baseUrl,
+        providerId: provider.id,
+        ...(credential.key === undefined ? {} : { apiKey: credential.key }),
+      });
+      break;
+    case "google":
+      adapter = new GoogleProvider({
+        baseUrl: provider.baseUrl,
+        providerId: provider.id,
+        ...(credential.key === undefined ? {} : { apiKey: credential.key }),
+      });
+      break;
+    case "openai-compatible":
+    default:
+      adapter = new OpenAICompatibleProvider({
+        baseUrl: provider.baseUrl,
+        providerId: provider.id,
+        ...(credential.key === undefined ? {} : { apiKey: credential.key }),
+      });
+      break;
+  }
+
   const model = request.model ?? config.model;
   if (request.requireModel && !model) {
     throw new UsageError("No model is selected. Run 'buddy models' to choose one, or pass --model.");
@@ -74,6 +109,7 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
   return {
     provider,
     credential,
+    adapter,
     ...(model ? { model } : {}),
   };
 }

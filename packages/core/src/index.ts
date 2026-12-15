@@ -2,6 +2,8 @@ export * from "./agent/runtime.js";
 export * from "./computer/index.js";
 export * from "./memory/index.js";
 export * from "./providers/openai-compatible.js";
+export * from "./providers/anthropic.js";
+export * from "./providers/google.js";
 export * from "./providers/types.js";
 export * from "./security/policy.js";
 export * from "./vault/index.js";
