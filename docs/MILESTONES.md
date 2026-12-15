@@ -72,3 +72,25 @@ Acceptance: mobile operates independently for supported features and securely de
 - [ ] Accessibility, performance and reliability tests.
 
 Acceptance: documented release gates pass on every platform declared supported. The CLI/APT slice satisfies local build, metadata, signature, tamper, and site checks but remains in progress until a signed public release is deployed and clean install journeys are verified.
+
+
+## GitHub execution queue
+
+The checkboxes above describe verified product work. The linked issues carry the detailed acceptance checklists; a contract or stub does not satisfy them.
+
+| Milestone | GitHub issue | Deliverable |
+|---|---:|---|
+| M0 | [#3](https://github.com/sudomarc/Buddy/issues/3) | OS-backed credential vault and safe migration |
+| M0 | [#2](https://github.com/sudomarc/Buddy/issues/2) | Durable encrypted, user-scoped memory |
+| M0 | [#19](https://github.com/sudomarc/Buddy/issues/19) | Native provider adapters and capability discovery |
+| M1 | [#4](https://github.com/sudomarc/Buddy/issues/4) | Usable desktop application |
+| M2 | [#5](https://github.com/sudomarc/Buddy/issues/5) | Vision transport and end-to-end native computer-use loop |
+| M2 | [#16](https://github.com/sudomarc/Buddy/issues/16) | Wayland, Windows and macOS computer adapters |
+| M3 | [#14](https://github.com/sudomarc/Buddy/issues/14) | Permission-scoped browser and filesystem tools |
+| M3 | [#15](https://github.com/sudomarc/Buddy/issues/15) | Autonomous planning, verification and recovery |
+| M4 | [#17](https://github.com/sudomarc/Buddy/issues/17) | Secure mobile companion |
+| M5 | [#18](https://github.com/sudomarc/Buddy/issues/18) | Release hardening and platform verification |
+
+Suggested dependency order: #3 → #2; #19 → #5; #2 + #3 → #4; #4 + #5 + #14 → #15; then #16 and #17; complete #18 after shipped surfaces stabilize. Re-check live issue dependencies before each task.
+
+Issue checklist items and roadmap boxes may be checked only after implementation and the stated verification actually pass. Never close an issue because work is planned, a PR is open, or a test was skipped.
