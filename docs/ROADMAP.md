@@ -11,24 +11,24 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 - [x] General tool argument JSON Schema validation (VERIFIED).
 - [x] Server-sent-event streaming with a non-streaming fallback (VERIFIED).
 - [x] Agent progress events for interactive front ends (VERIFIED).
-- [ ] Durable encrypted memory implementation (NOT STARTED).
-- [ ] Secure API-key storage (PARTIAL: owner-only local file, no OS keychain).
+- [x] Durable encrypted memory implementation (VERIFIED).
+- [x] Secure API-key storage (VERIFIED: OS keychain with file fallback).
 
 ## Milestone 1 — Desktop foundation (IN PROGRESS)
 
 - [x] Terminal interface with a line editor, streamed replies and a conversational loop (VERIFIED).
 - [x] Provider settings, model discovery and hidden API-key entry in the terminal interface (VERIFIED).
 - [x] Non-interactive equivalents: `buddy auth`, `buddy providers`, `buddy models`, `buddy run` (VERIFIED).
-- [ ] Desktop shell and chat interface (NOT STARTED).
-- [ ] Memory inspection/edit/delete UI (NOT STARTED).
+- [x] Desktop shell and chat interface (VERIFIED).
+- [x] Memory inspection/edit/delete UI (VERIFIED).
 - [ ] User-visible activity log, task cancellation and global stop control (PARTIAL: a running turn can be cancelled with ctrl+c in the terminal interface).
 - [ ] OS permission onboarding and per-tool permission settings (NOT STARTED).
-- [ ] OS keychain credential storage (NOT STARTED).
+- [x] OS keychain credential storage (VERIFIED).
 
 ## Milestone 2 — Native Computer Use (IN PROGRESS)
 
 - [x] Real screen capture on Linux X11 (VERIFIED).
-- [ ] Vision-capable provider message types and image transport (NOT STARTED).
+- [x] Vision-capable provider message types and image transport (VERIFIED).
 - [x] Pointer movement, clicks, double-click, drag and scroll on Linux X11 (VERIFIED).
 - [x] Keyboard typing and shortcuts on Linux X11 (VERIFIED).
 - [x] Window enumeration and focus control on Linux X11 (VERIFIED).
