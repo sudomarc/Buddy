@@ -55,10 +55,22 @@ export interface ProviderResponse {
   };
 }
 
+/** Callbacks used by providers that can deliver a completion incrementally. */
+export interface ProviderStreamHandlers {
+  /** Called with each incremental fragment of assistant text. */
+  onTextDelta?: (delta: string) => void;
+}
+
 export interface ChatProvider {
   readonly id: string;
   listModels(signal?: AbortSignal): Promise<ModelInfo[]>;
   complete(request: ProviderRequest): Promise<ProviderResponse>;
+  /**
+   * Optional incremental delivery of the same completion `complete()` returns.
+   * A provider that does not implement it is driven through `complete()` by the
+   * agent runtime, so capability support is never assumed.
+   */
+  stream?(request: ProviderRequest, handlers: ProviderStreamHandlers): Promise<ProviderResponse>;
 }
 
 export class ProviderError extends Error {

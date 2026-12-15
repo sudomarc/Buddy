@@ -1,44 +1,39 @@
 import {
   AgentRuntime,
-  PermissionPolicy,
-  ToolRegistry,
+  OpenAICompatibleProvider,
   type ChatMessage,
 } from "@buddy/core";
-import { createProvider } from "./runtime.js";
+import { resolveTarget } from "./resolve.js";
 import { writeOut } from "./output.js";
+import { createTools } from "./tools.js";
 
 export interface RunPromptOptions {
-  baseUrl: string;
-  model: string;
-  apiKeyEnv: string;
+  baseUrl?: string;
+  model?: string;
+  provider?: string;
+  apiKeyEnv?: string;
   system?: string;
   prompt: string;
   maxSteps: number;
   json: boolean;
   signal?: AbortSignal;
-}
-
-function createTools(): { tools: ToolRegistry; policy: PermissionPolicy } {
-  const tools = new ToolRegistry();
-  tools.register({
-    definition: {
-      name: "get_time",
-      description: "Return the current UTC time from this machine.",
-      parameters: { type: "object", properties: {}, additionalProperties: false },
-    },
-    risk: "routine",
-    async execute() {
-      return { time: new Date().toISOString() };
-    },
-  });
-  const policy = new PermissionPolicy([
-    { toolName: "get_time", mode: "allow", maxAutoApprovedRisk: "routine" },
-  ]);
-  return { tools, policy };
+  env?: NodeJS.ProcessEnv;
 }
 
 export async function runPrompt(options: RunPromptOptions): Promise<number> {
-  const provider = createProvider(options.baseUrl, options.apiKeyEnv);
+  const target = await resolveTarget({
+    ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+    ...(options.model === undefined ? {} : { model: options.model }),
+    ...(options.provider === undefined ? {} : { providerId: options.provider }),
+    ...(options.apiKeyEnv === undefined ? {} : { explicitEnvName: options.apiKeyEnv }),
+    requireModel: true,
+    env: options.env ?? process.env,
+  });
+  const model = target.model;
+  if (model === undefined) {
+    throw new Error("No model was resolved for this run.");
+  }
+
   const { tools, policy } = createTools();
   const messages: ChatMessage[] = [];
   if (options.system !== undefined && options.system.trim().length > 0) {
@@ -46,17 +41,24 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   }
   messages.push({ role: "user", content: options.prompt });
 
+  const provider = new OpenAICompatibleProvider({
+    baseUrl: target.provider.baseUrl,
+    providerId: target.provider.id,
+    ...(target.credential.key === undefined ? {} : { apiKey: target.credential.key }),
+  });
+
   const buddy = new AgentRuntime(provider, tools, policy, options.maxSteps);
   const result = await buddy.run({
     userId: "local-cli",
-    model: options.model,
+    model,
     messages,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
 
   if (options.json) {
     writeOut(JSON.stringify({
-      model: options.model,
+      provider: target.provider.id,
+      model,
       content: result.message.content,
       steps: result.steps,
     }, null, 2));

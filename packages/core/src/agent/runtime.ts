@@ -1,7 +1,15 @@
-import type { ChatMessage, ChatProvider } from "../providers/types.js";
+import type { ChatMessage, ChatProvider, ProviderRequest } from "../providers/types.js";
 import { PermissionPolicy } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
+
+/** Progress events emitted while an agent run is in flight. */
+export type AgentRunEvent =
+  | { type: "step-start"; step: number }
+  | { type: "text-delta"; text: string }
+  | { type: "tool-call"; name: string; arguments: Record<string, unknown> }
+  | { type: "tool-result"; name: string; content: string }
+  | { type: "final"; message: ChatMessage; steps: number; usage?: { inputTokens?: number; outputTokens?: number } };
 
 export interface AgentRunOptions {
   userId: string;
@@ -9,6 +17,8 @@ export interface AgentRunOptions {
   messages: ChatMessage[];
   maxSteps?: number;
   signal?: AbortSignal;
+  /** Optional progress sink used by interactive front ends. */
+  onEvent?: (event: AgentRunEvent) => void;
 }
 
 export interface AgentRunResult {
@@ -49,15 +59,35 @@ export class AgentRuntime {
 
     for (let step = 1; step <= limit; step += 1) {
       if (options.signal?.aborted) throw options.signal.reason ?? new Error("Agent run aborted.");
-      const response = await this.provider.complete({
+      const emit = options.onEvent;
+      emit?.({ type: "step-start", step });
+
+      const request: ProviderRequest = {
         model: options.model,
         messages,
         tools: this.tools.definitions(),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
-      });
+      };
+
+      // Streaming is only used when the caller asked for events and the
+      // provider actually implements it; capability support is never assumed.
+      const response = this.provider.stream && emit
+        ? await this.provider.stream(request, {
+            onTextDelta: (text) => emit({ type: "text-delta", text }),
+          })
+        : await this.provider.complete(request);
+
       messages.push(response.message);
       const calls = response.message.toolCalls ?? [];
-      if (calls.length === 0) return { message: response.message, messages, steps: step };
+      if (calls.length === 0) {
+        emit?.({
+          type: "final",
+          message: response.message,
+          steps: step,
+          ...(response.usage ? { usage: response.usage } : {}),
+        });
+        return { message: response.message, messages, steps: step };
+      }
 
       for (const call of calls) {
         const tool = this.tools.get(call.name);
@@ -65,12 +95,15 @@ export class AgentRuntime {
         const decision = this.policy.evaluate(call.name, tool.risk);
         if (decision.requiresConfirmation) throw new ToolApprovalRequiredError(call.name, decision.reason);
         if (!decision.allowed) throw new Error(`Tool '${call.name}' is not permitted: ${decision.reason}`);
+        emit?.({ type: "tool-call", name: call.name, arguments: call.arguments });
         const result = await tool.execute(call.arguments, context);
+        const content = safeToolResult(result);
         messages.push({
           role: "tool",
           toolCallId: call.id,
-          content: safeToolResult(result),
+          content,
         });
+        emit?.({ type: "tool-result", name: call.name, content });
       }
     }
 

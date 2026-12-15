@@ -324,6 +324,13 @@ export function renderSiteHtml(options) {
           ${step("Verify the installed program", "buddy --version")}
         </div>
         <div class="panel">
+          <h3>First run</h3>
+          <p class="muted">Running <code>buddy</code> opens the interactive interface. Choose a provider with <code>/connect</code>, paste its API key when prompted (the input is hidden and stored in an owner-only file), then pick a model with <code>/models</code>. Outside a terminal, use <code>buddy auth login</code> and <code>buddy models</code>.</p>
+          ${commandRow("buddy")}
+          ${step("Store a key without the interface", "buddy auth login openai")}
+          ${step("See what is stored", "buddy auth list")}
+        </div>
+        <div class="panel">
           <h3>Direct package download</h3>
           <p class="muted">If you prefer not to configure the repository, install the exact package file. Installing a local <code>.deb</code> does <strong>not</strong> configure the APT repository and does not receive automatic updates.</p>
           ${debFile
@@ -381,7 +388,7 @@ export function renderSiteHtml(options) {
           <article class="card">
             <h3>Remove BUDDY</h3>
             ${commandRow("sudo apt remove buddy")}
-            <p class="muted">The CLI stores no provider keys or user data on disk, so removal leaves no BUDDY configuration behind.</p>
+            <p class="muted">The CLI stores provider keys in <code>~/.config/buddy/auth.json</code> and settings in <code>~/.config/buddy/config.json</code>. Removing the package leaves that directory behind; delete it by hand if you want no trace.</p>
           </article>
         </div>
       </section>`
@@ -402,7 +409,7 @@ export function renderSiteHtml(options) {
           <article class="card">
             <h3>Remove BUDDY</h3>
             ${commandRow("sudo apt remove buddy")}
-            <p class="muted">The CLI stores no provider keys or user data on disk, so removal leaves no BUDDY configuration behind.</p>
+            <p class="muted">The CLI stores provider keys in <code>~/.config/buddy/auth.json</code> and settings in <code>~/.config/buddy/config.json</code>. Removing the package leaves that directory behind; delete it by hand if you want no trace.</p>
           </article>
         </div>
       </section>`;
@@ -443,7 +450,7 @@ export function renderSiteHtml(options) {
         <div>
           <p class="eyebrow">CLI release · Linux · ${escapeHtml(archList)}</p>
           <h1>A personal AI agent that runs on your machine.</h1>
-          <p class="lead">BUDDY connects to any OpenAI-compatible provider, runs a bounded agent loop, validates every tool argument, and denies tools unless you grant permission. This release is the command-line interface.</p>
+          <p class="lead">BUDDY connects to any OpenAI-compatible provider, runs a bounded agent loop, validates every tool argument, and denies tools unless you grant permission. This release ships an interactive terminal interface plus the command-line surface around it.</p>
           <div class="actions">
             <a class="button" href="#install">Install BUDDY</a>
             <a class="button button--quiet" href="${escapeHtml(sourceUrl)}">Inspect the source ↗</a>
@@ -454,10 +461,10 @@ export function renderSiteHtml(options) {
           <div class="version">${escapeHtml(version)}</div>
           <p class="muted">Self-contained Debian package · Node.js embedded</p>
           <div class="terminal">
+            <div><span class="prompt">$</span> buddy</div>
+            <div class="note">interactive interface: pick a provider, store a key, choose a model</div>
             <div><span class="prompt">$</span> buddy --version</div>
             <div>buddy ${escapeHtml(version)}</div>
-            <div><span class="prompt">$</span> buddy demo</div>
-            <div class="note">offline agent loop, no API key</div>
           </div>
           <p class="muted">${aptEnabled ? "Signed APT repository available." : "Direct .deb installation. APT repository not enabled."}</p>
         </aside>
@@ -475,9 +482,10 @@ export function renderSiteHtml(options) {
           <p class="section-copy">Real capabilities in the packaged CLI, not planned features.</p>
         </div>
         <div class="requirements">
-          ${feature("Provider independence", "Talk to any OpenAI-compatible chat-completions endpoint. The API key is read from an environment variable at runtime and is never written to disk.")}
+          ${feature("Interactive terminal interface", "Running buddy opens a conversational interface with a line editor, streamed replies, arrow-key provider and model pickers, and hidden API-key entry.")}
+          ${feature("Provider independence", "Talk to any OpenAI-compatible chat-completions endpoint. Store a key once with buddy auth login; it is kept in an owner-only file, never printed, and shown only as a fingerprint.")}
           ${feature("Bounded, permissioned loop", "The agent stops after a configurable number of steps. Tool arguments are checked against a strict JSON Schema before execution, and the policy denies ungranted tools.")}
-          ${feature("Honest diagnostics", "buddy doctor checks the embedded runtime, operating system, credential presence, and optional X11 desktop dependencies without printing secrets.")}
+          ${feature("Honest diagnostics", "buddy doctor checks the embedded runtime, operating system, the configured provider and its credential, the credential file permissions, and optional X11 desktop dependencies without printing secrets.")}
         </div>
       </section>
 
@@ -495,7 +503,7 @@ export function renderSiteHtml(options) {
             <div><dt>Operating system</dt><dd>Linux. Only Debian 13 (trixie) amd64 has been built, smoke-tested, and inspected in this repository. The embedded Node 22 runtime requires glibc 2.28 or newer, but other distributions and versions have not been verified. Do not assume support without testing the package on your system.</dd></div>
             <div><dt>Runtime dependencies</dt><dd><code>libc6 (>= 2.28)</code>, <code>libstdc++6</code>, <code>libgcc-s1</code>. Node.js is embedded; the package does not depend on a system Node.js.</dd></div>
             <div><dt>Desktop control</dt><dd>not included in this CLI package. The X11 controller exists in the source tree but is not exposed by <code>buddy</code> yet.</dd></div>
-            <div><dt>Not included</dt><dd>the desktop application, persistent memory, secure credential storage, and vision transport.</dd></div>
+            <div><dt>Not included</dt><dd>the desktop application, persistent memory, OS keychain credential storage, and vision transport. Provider keys are kept in an owner-only file under <code>~/.config/buddy</code>, not in a system keychain.</dd></div>
             <div><dt>Security policy</dt><dd><a href="${escapeHtml(sourceUrl)}/blob/main/SECURITY.md">Report a vulnerability privately</a>.</dd></div>
           </dl>
         </div>
@@ -528,7 +536,7 @@ export function renderSiteHtml(options) {
           </article>
           <article class="card">
             <h3>Provider connection failure</h3>
-            <p class="muted">Check <code>--base-url</code>, DNS, and the environment variable named by <code>--api-key-env</code>. Run <code>buddy doctor</code>; it reports presence, never the value.</p>
+            <p class="muted">Check the endpoint with <code>buddy providers</code>, confirm the stored credential with <code>buddy auth list</code>, and list the models with <code>buddy models</code>. Inside the interface, <code>/key</code> shows which credential is active and <code>/models</code> reloads the catalogue. Run <code>buddy doctor</code>; it reports presence, never the value.</p>
           </article>
           <article class="card">
             <h3>Logs and support</h3>

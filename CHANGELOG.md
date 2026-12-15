@@ -3,6 +3,43 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.1.3 — 2026-12-14
+
+- **Terminal interface**: `buddy` now starts an interactive terminal interface
+  instead of printing help. It has a raw-mode line editor with history, streamed
+  assistant replies, tool-call and tool-result lines, a per-turn footer with the
+  provider, model, step count and token usage, and a ctrl+c cancel for a running
+  turn.
+- **Provider, model and key management**: `/connect` opens a provider picker and
+  hidden key entry, `/models` opens a model picker fed by the provider's
+  `/models` endpoint, and `/provider`, `/model`, `/key`, `/session`, `/clear`,
+  `/help` and `/quit` cover the rest. Every picker falls back to a numbered list
+  when standard input is not a terminal, so the whole flow stays scriptable.
+- **Credentials**: `buddy auth login|list|logout` stores a provider key in
+  `~/.config/buddy/auth.json` (or `$XDG_CONFIG_HOME/buddy`, or
+  `BUDDY_CONFIG_DIR`), written atomically with owner-only permissions (`0600` in
+  a `0700` directory). The key is never printed; listings show a short sha256
+  fingerprint only. `buddy auth login --key-stdin` reads the key from standard
+  input for scripts.
+- **Credential resolution**: an explicitly requested environment variable wins,
+  then the stored credential, then the provider's own environment variables.
+- **Provider catalog**: `buddy providers` lists the built-in OpenAI-compatible
+  endpoints (OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, Ollama,
+  LM Studio, vLLM) plus any configured custom endpoint. Native Anthropic and
+  Google endpoints are not listed because no adapter for them exists.
+- **Configured runs**: `buddy run` and `buddy models` use the configured provider
+  and model when `--base-url` and `--model` are omitted.
+- **Streaming**: the OpenAI-compatible adapter can deliver a completion as
+  server-sent events, and the agent runtime reports progress events. An endpoint
+  that ignores the streaming flag falls back to a normal completion, and a
+  provider that cannot stream is never asked to.
+- **Diagnostics**: `buddy doctor` now reports the configured provider, where its
+  credential comes from and the permissions of the credential file.
+- **Tests**: coverage for streaming and event handling in the core, for the
+  configuration, credential and model-reference rules, for the line editor and
+  palette, and end-to-end tests of the terminal interface, including a
+  pseudo-terminal test that drives the real key path.
+
 ## 0.1.2 — 2026-12-14
 
 - **Product site identity**: the page now uses the CARBONE design language — warm

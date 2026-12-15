@@ -3,30 +3,36 @@ import {
   optionalValue,
   parseArgs,
   parsePositiveInteger,
-  requireValue,
   UsageError,
 } from "./args.js";
 import { runDemo } from "./demo.js";
 import { runDoctor } from "./doctor.js";
 import { runModels } from "./models.js";
 import {
+  authHelp,
   demoHelp,
   doctorHelp,
   generalHelp,
   modelsHelp,
+  providersHelp,
   runHelp,
+  tuiHelp,
   writeErr,
   writeOut,
 } from "./output.js";
-import { DEFAULT_API_KEY_ENV, validateEnvName } from "./runtime.js";
+import { runAuthList, runAuthLogin, runAuthLogout } from "./auth.js";
+import { listProviders } from "./config/active.js";
+import { readConfig } from "./config/store.js";
+import { validateEnvName } from "./runtime.js";
 import { runPrompt } from "./run.js";
+import { runTui } from "./tui/app.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
   const command = argv[0];
   const rest = argv.slice(1);
 
-  if (command === undefined || command === "help" || command === "-h" || command === "--help") {
+  if (command === "help" || command === "-h" || command === "--help") {
     writeOut(generalHelp());
     return 0;
   }
@@ -34,10 +40,37 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
     writeOut(`buddy ${CLI_VERSION}`);
     return 0;
   }
+  if (command === undefined) {
+    return runTui({ input: process.stdin, output: process.stdout, env: process.env, version: CLI_VERSION });
+  }
 
   const helpRequested = rest.includes("-h") || rest.includes("--help");
 
   switch (command) {
+    case "tui": {
+      if (helpRequested) {
+        writeOut(tuiHelp());
+        return 0;
+      }
+      if (rest.length > 0) throw new UsageError("tui does not accept positional arguments.");
+      return runTui({ input: process.stdin, output: process.stdout, env: process.env, version: CLI_VERSION });
+    }
+    case "auth": {
+      if (helpRequested) {
+        writeOut(authHelp());
+        return 0;
+      }
+      return dispatchAuth(rest);
+    }
+    case "providers": {
+      if (helpRequested) {
+        writeOut(providersHelp());
+        return 0;
+      }
+      const args = parseArgs(rest);
+      if (args.positionals.length > 0) throw new UsageError("providers does not accept positional arguments.");
+      return runProviders();
+    }
     case "doctor": {
       if (helpRequested) {
         writeOut(doctorHelp());
@@ -62,13 +95,21 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
         return 0;
       }
       const args = parseArgs(rest, {
-        value: ["base-url", "api-key-env"],
+        value: ["base-url", "api-key-env", "provider"],
         boolean: ["json"],
       });
       if (args.positionals.length > 0) throw new UsageError("models does not accept positional arguments.");
-      const baseUrl = requireValue(args, "base-url");
-      const apiKeyEnv = validateEnvName(optionalValue(args, "api-key-env") ?? DEFAULT_API_KEY_ENV);
-      return runModels(baseUrl, apiKeyEnv, args.switches.has("json"), signal);
+      const baseUrl = optionalValue(args, "base-url");
+      const apiKeyEnv = optionalValue(args, "api-key-env");
+      if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
+      const provider = optionalValue(args, "provider");
+      return runModels({
+        ...(baseUrl === undefined ? {} : { baseUrl }),
+        ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
+        ...(provider === undefined ? {} : { provider }),
+        json: args.switches.has("json"),
+        signal,
+      });
     }
     case "run": {
       if (helpRequested) {
@@ -76,22 +117,25 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
         return 0;
       }
       const args = parseArgs(rest, {
-        value: ["base-url", "model", "system", "api-key-env", "max-steps"],
+        value: ["base-url", "model", "system", "api-key-env", "max-steps", "provider"],
         boolean: ["json"],
       });
       const prompt = args.positionals.join(" ").trim();
       if (prompt.length === 0) throw new UsageError("run requires a prompt.");
-      const baseUrl = requireValue(args, "base-url");
-      const model = requireValue(args, "model");
-      const apiKeyEnv = validateEnvName(optionalValue(args, "api-key-env") ?? DEFAULT_API_KEY_ENV);
+      const baseUrl = optionalValue(args, "base-url");
+      const model = optionalValue(args, "model");
+      const provider = optionalValue(args, "provider");
+      const apiKeyEnv = optionalValue(args, "api-key-env");
+      if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
       const rawMaxSteps = optionalValue(args, "max-steps");
       const maxSteps = rawMaxSteps === undefined ? 8 : parsePositiveInteger(rawMaxSteps, "--max-steps");
       if (maxSteps > 32) throw new UsageError("--max-steps must be between 1 and 32.");
       const system = optionalValue(args, "system");
       return runPrompt({
-        baseUrl,
-        model,
-        apiKeyEnv,
+        ...(baseUrl === undefined ? {} : { baseUrl }),
+        ...(model === undefined ? {} : { model }),
+        ...(provider === undefined ? {} : { provider }),
+        ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
         prompt,
         maxSteps,
         json: args.switches.has("json"),
@@ -102,6 +146,55 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
     default:
       throw new UsageError(`Unknown command '${command}'.`);
   }
+}
+
+async function dispatchAuth(rest: readonly string[]): Promise<number> {
+  const action = rest[0];
+  if (action === undefined || action === "list") {
+    const args = parseArgs(rest.slice(1), { boolean: ["json"] });
+    if (args.positionals.length > 0) throw new UsageError("auth list does not accept positional arguments.");
+    return runAuthList({ json: args.switches.has("json"), env: process.env });
+  }
+  if (action === "login") {
+    const args = parseArgs(rest.slice(1), {
+      value: ["provider", "base-url"],
+      boolean: ["json", "key-stdin"],
+    });
+    if (args.positionals.length > 1) throw new UsageError("auth login accepts at most one provider.");
+    const positional = args.positionals[0];
+    const provider = optionalValue(args, "provider") ?? positional;
+    if (positional !== undefined && optionalValue(args, "provider") !== undefined) {
+      throw new UsageError("Give the provider either as an argument or with --provider, not both.");
+    }
+    const baseUrl = optionalValue(args, "base-url");
+    return runAuthLogin({
+      ...(provider === undefined ? {} : { providerId: provider }),
+      ...(baseUrl === undefined ? {} : { baseUrl }),
+      keyFromStdin: args.switches.has("key-stdin"),
+      json: args.switches.has("json"),
+      env: process.env,
+    });
+  }
+  if (action === "logout") {
+    const args = parseArgs(rest.slice(1), { boolean: ["json"] });
+    const provider = args.positionals[0];
+    if (args.positionals.length > 1) throw new UsageError("auth logout accepts at most one provider.");
+    return runAuthLogout({
+      ...(provider === undefined ? {} : { providerId: provider }),
+      json: args.switches.has("json"),
+      env: process.env,
+    });
+  }
+  throw new UsageError(`Unknown auth action '${action}'. Use 'buddy auth --help'.`);
+}
+
+async function runProviders(): Promise<number> {
+  const config = await readConfig(process.env);
+  for (const provider of listProviders(config)) {
+    const endpoint = provider.baseUrl || "no endpoint configured";
+    writeOut(`${provider.id}\t${provider.label}\t${endpoint}`);
+  }
+  return 0;
 }
 
 async function main(): Promise<number> {
