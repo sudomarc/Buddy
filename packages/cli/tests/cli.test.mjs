@@ -110,7 +110,7 @@ test('models lists provider models and forwards the key only as a header', async
   }));
   try {
     const result = await runCli(
-      ['models', '--base-url', provider.baseUrl, '--json'],
+      ['models', '--base-url', provider.baseUrl, '--api-key-env', 'BUDDY_API_KEY', '--json'],
       { BUDDY_API_KEY: 'test-key-value' },
     );
     assert.equal(result.code, 0);
