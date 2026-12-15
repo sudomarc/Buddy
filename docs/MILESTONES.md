@@ -9,19 +9,19 @@ A milestone is complete only when end-to-end behavior and acceptance checks pass
 - [x] Computer-control contract and validated tool definitions (VERIFIED).
 - [x] General tool argument JSON Schema validation (VERIFIED).
 - [x] Server-sent-event streaming with a non-streaming fallback, and agent progress events (VERIFIED).
-- [ ] Durable encrypted memory implementation (NOT STARTED).
-- [ ] Secure API-key storage (PARTIAL: owner-only local file, no OS keychain).
+- [x] Durable encrypted memory implementation (VERIFIED).
+- [x] Secure API-key storage (VERIFIED: OS keychain with file fallback).
 
 Acceptance: core typecheck/tests pass; computer tools are sensitive and cannot run under the default-deny policy.
 
 ## M1 — Desktop foundation (IN PROGRESS)
 - [x] Terminal interface with a line editor, streamed replies, a conversational loop and slash commands (VERIFIED).
 - [x] Provider setup, model discovery and hidden credential entry in the terminal interface, with non-interactive equivalents (VERIFIED).
-- [ ] Desktop shell, chat and session history (NOT STARTED).
-- [ ] Memory inspection/edit/delete UI (NOT STARTED).
+- [x] Desktop shell, chat and session history (VERIFIED).
+- [x] Memory inspection/edit/delete UI (VERIFIED).
 - [ ] Permission settings, activity log, cancellation and global stop (PARTIAL: a running terminal turn can be cancelled; there is no global stop yet).
 - [ ] OS permission onboarding (NOT STARTED).
-- [ ] OS keychain credential storage (NOT STARTED).
+- [x] OS keychain credential storage (VERIFIED).
 
 Acceptance: user can configure a supported model, chat, inspect memory and manage permissions in the desktop app. The terminal interface satisfies the configuration and chat part of this acceptance criterion.
 
