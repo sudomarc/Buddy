@@ -27,10 +27,11 @@ function createDemoProvider(): ChatProvider {
           finishReason: "tool_calls",
         };
       }
+      const toolContent = typeof toolResult.content === "string" ? toolResult.content : JSON.stringify(toolResult.content);
       return {
         message: {
           role: "assistant",
-          content: `The local get_time tool returned ${toolResult.content}. This was a deterministic, offline agent loop.`,
+          content: `The local get_time tool returned ${toolContent}. This was a deterministic, offline agent loop.`,
         },
         finishReason: "stop",
       };
@@ -65,7 +66,8 @@ export async function runDemo(): Promise<number> {
   writeOut("BUDDY demo (deterministic; no network, no API key)");
   writeOut("");
   writeOut(`> What time is it?`);
-  writeOut(result.message.content);
+  const resultContent = typeof result.message.content === "string" ? result.message.content : JSON.stringify(result.message.content);
+  writeOut(resultContent);
   writeOut("");
   writeOut(`Completed in ${result.steps} agent step(s).`);
   return 0;

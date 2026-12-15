@@ -1,6 +1,7 @@
 import {
   AgentRuntime,
   type ChatMessage,
+  type MessageContentPart,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
 import { writeOut } from "./output.js";
@@ -11,7 +12,7 @@ export interface RunPromptOptions {
   model?: string;
   provider?: string;
   apiKeyEnv?: string;
-  system?: string;
+  system?: string | MessageContentPart[];
   prompt: string;
   maxSteps: number;
   json: boolean;
@@ -35,8 +36,12 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
 
   const { tools, policy } = createTools();
   const messages: ChatMessage[] = [];
-  if (options.system !== undefined && options.system.trim().length > 0) {
-    messages.push({ role: "system", content: options.system });
+  if (options.system !== undefined) {
+    if (typeof options.system === "string") {
+      messages.push({ role: "system", content: options.system });
+    } else {
+      messages.push({ role: "system", content: options.system });
+    }
   }
   messages.push({ role: "user", content: options.prompt });
 
@@ -58,6 +63,7 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
     return 0;
   }
 
-  writeOut(result.message.content);
+  const resultContent = typeof result.message.content === "string" ? result.message.content : JSON.stringify(result.message.content);
+  writeOut(resultContent);
   return 0;
 }

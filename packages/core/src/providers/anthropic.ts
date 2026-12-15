@@ -7,6 +7,7 @@ import type {
   ProviderResponse,
   ProviderStreamHandlers,
   ToolDefinition,
+  MessageContentPart,
 } from "./types.js";
 import { ProviderError } from "./types.js";
 
@@ -28,7 +29,7 @@ interface AnthropicRequest {
   model: string;
   max_tokens: number;
   messages: AnthropicMessage[];
-  system?: string;
+  system?: string | MessageContentPart[];
   tools?: Array<{
     name: string;
     description: string;
@@ -91,16 +92,22 @@ function toAnthropicMessage(message: ChatMessage): AnthropicMessage {
         for (const part of message.content) {
           if (part.type === "text") {
             content.push({ type: "text", text: part.text });
-          } else if (part.type === "image" || part.type === "image_url") {
-            const url = part.type === "image"
-              ? `data:${part.source.media_type};base64,${part.source.data}`
-              : part.image_url.url;
+          } else if (part.type === "image") {
             content.push({
               type: "image",
               source: {
                 type: "base64",
-                media_type: part.type === "image" ? part.source.media_type : "image/jpeg",
-                data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+                media_type: part.source.media_type,
+                data: part.source.data,
+              },
+            });
+          } else if (part.type === "image_url") {
+            content.push({
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: extractBase64FromDataUrl(part.image_url.url),
               },
             });
           }
@@ -121,16 +128,22 @@ function toAnthropicMessage(message: ChatMessage): AnthropicMessage {
     for (const part of message.content) {
       if (part.type === "text") {
         content.push({ type: "text", text: part.text });
-      } else if (part.type === "image" || part.type === "image_url") {
-        const url = part.type === "image"
-          ? `data:${part.source.media_type};base64,${part.source.data}`
-          : part.image_url.url;
+      } else if (part.type === "image") {
         content.push({
           type: "image",
           source: {
             type: "base64",
-            media_type: part.type === "image" ? part.source.media_type : "image/jpeg",
-            data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+            media_type: part.source.media_type,
+            data: part.source.data,
+          },
+        });
+      } else if (part.type === "image_url") {
+        content.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: "image/jpeg",
+            data: extractBase64FromDataUrl(part.image_url.url),
           },
         });
       }
@@ -142,7 +155,7 @@ function toAnthropicMessage(message: ChatMessage): AnthropicMessage {
 
 function extractBase64FromDataUrl(dataUrl: string): string {
   const match = dataUrl.match(/^data:[^;]+;base64,(.+)$/);
-  if (!match) throw new Error("Invalid data URL format");
+  if (!match || !match[1]) throw new Error("Invalid data URL format");
   return match[1];
 }
 
@@ -250,7 +263,35 @@ export class AnthropicProvider implements ChatProvider {
       model: request.model,
       max_tokens: 4096,
       messages,
-      ...(systemMessage ? { system: systemMessage.content } : {}),
+      ...(systemMessage
+        ? {
+            system:
+              typeof systemMessage.content === "string"
+                ? systemMessage.content
+                : systemMessage.content.map((part) => {
+                    if (part.type === "text") return { type: "text", text: part.text };
+                    if (part.type === "image") {
+                      return {
+                        type: "image",
+                        source: {
+                          type: "base64",
+                          media_type: part.source.media_type,
+                          data: part.source.data,
+                        },
+                      };
+                    }
+                    // part.type === "image_url"
+                    return {
+                      type: "image",
+                      source: {
+                        type: "base64",
+                        media_type: "image/jpeg",
+                        data: extractBase64FromDataUrl(part.image_url.url),
+                      },
+                    };
+                  }),
+          }
+        : {}),
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
     };
 

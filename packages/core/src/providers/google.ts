@@ -7,6 +7,7 @@ import type {
   ProviderResponse,
   ProviderStreamHandlers,
   ToolDefinition,
+  MessageContentPart,
 } from "./types.js";
 import { ProviderError } from "./types.js";
 
@@ -34,7 +35,7 @@ interface GoogleTool {
 
 interface GoogleRequest {
   contents: GoogleContent[];
-  system_instruction?: { parts: Array<{ text: string }> };
+  system_instruction?: { parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> };
   tools?: GoogleTool[];
   generationConfig?: {
     temperature?: number;
@@ -97,14 +98,18 @@ function toGoogleContent(message: ChatMessage): GoogleContent {
         for (const part of message.content) {
           if (part.type === "text") {
             parts.push({ text: part.text });
-          } else if (part.type === "image" || part.type === "image_url") {
-            const url = part.type === "image"
-              ? `data:${part.source.media_type};base64,${part.source.data}`
-              : part.image_url.url;
+          } else if (part.type === "image") {
             parts.push({
               inline_data: {
-                mime_type: part.type === "image" ? part.source.media_type : "image/jpeg",
-                data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+                mime_type: part.source.media_type,
+                data: part.source.data,
+              },
+            });
+          } else if (part.type === "image_url") {
+            parts.push({
+              inline_data: {
+                mime_type: "image/jpeg",
+                data: extractBase64FromDataUrl(part.image_url.url),
               },
             });
           }
@@ -127,14 +132,18 @@ function toGoogleContent(message: ChatMessage): GoogleContent {
     for (const part of message.content) {
       if (part.type === "text") {
         parts.push({ text: part.text });
-      } else if (part.type === "image" || part.type === "image_url") {
-        const url = part.type === "image"
-          ? `data:${part.source.media_type};base64,${part.source.data}`
-          : part.image_url.url;
+      } else if (part.type === "image") {
         parts.push({
           inline_data: {
-            mime_type: part.type === "image" ? part.source.media_type : "image/jpeg",
-            data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+            mime_type: part.source.media_type,
+            data: part.source.data,
+          },
+        });
+      } else if (part.type === "image_url") {
+        parts.push({
+          inline_data: {
+            mime_type: "image/jpeg",
+            data: extractBase64FromDataUrl(part.image_url.url),
           },
         });
       }
@@ -143,12 +152,12 @@ function toGoogleContent(message: ChatMessage): GoogleContent {
     return { role, parts };
   }
   const role = message.role === "system" ? "user" : message.role === "assistant" ? "model" : message.role;
-  return { role, parts: [{ text: message.content }] };
+  return { role, parts: [{ text: typeof message.content === "string" ? message.content : "" }] };
 }
 
 function extractBase64FromDataUrl(dataUrl: string): string {
   const match = dataUrl.match(/^data:[^;]+;base64,(.+)$/);
-  if (!match) throw new Error("Invalid data URL format");
+  if (!match || !match[1]) throw new Error("Invalid data URL format");
   return match[1];
 }
 
@@ -266,9 +275,26 @@ export class GoogleProvider implements ChatProvider {
     const systemMessage = request.messages.find((m) => m.role === "system");
     const contents = request.messages.filter((m) => m.role !== "system").map(toGoogleContent);
 
+    let systemInstruction: GoogleRequest["system_instruction"] | undefined;
+    if (systemMessage) {
+      if (typeof systemMessage.content === "string") {
+        systemInstruction = { parts: [{ text: systemMessage.content }] };
+      } else {
+        const parts = systemMessage.content.map((part): { text: string } | { inline_data: { mime_type: string; data: string } } => {
+          if (part.type === "text") return { text: part.text };
+          if (part.type === "image") {
+            return { inline_data: { mime_type: part.source.media_type, data: part.source.data } };
+          }
+          // part.type === "image_url"
+          return { inline_data: { mime_type: "image/jpeg", data: extractBase64FromDataUrl(part.image_url.url) } };
+        });
+        systemInstruction = { parts };
+      }
+    }
+
     const googleRequest: GoogleRequest = {
       contents,
-      ...(systemMessage ? { system_instruction: { parts: [{ text: systemMessage.content }] } } : {}),
+      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
       ...(request.temperature !== undefined ? { generationConfig: { temperature: request.temperature } } : {}),
     };
 
