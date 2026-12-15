@@ -58,18 +58,82 @@ export async function createBestVault(
   options: VaultOptions,
   fileConfig: FileVaultConfig,
 ): Promise<CredentialVault> {
+  // Allow forcing a specific backend via environment variable
+  const forcedBackend = process.env.BUDDY_VAULT_BACKEND;
+  if (forcedBackend) {
+    const vault = await createVaultByName(
+      forcedBackend as "secret-service" | "wincred" | "keychain" | "file",
+      options,
+      fileConfig
+    );
+    if (vault) return vault;
+    throw new Error(`Forced vault backend '${forcedBackend}' is not available`);
+  }
+
   const platform = process.platform;
 
   // Try platform-specific backends in order of preference
   if (platform === "linux") {
     const vault = await createSecretServiceVault(options);
-    if (vault) return vault;
+    if (vault) {
+      // Verify the vault actually works by testing both list and set operations
+      try {
+        await vault.list();
+        // Test set operation with a dummy credential
+        await vault.set({
+          id: "__test__",
+          label: "test",
+          secret: "test",
+          metadata: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        // Clean up test credential
+        await vault.delete("__test__");
+        return vault;
+      } catch (err) {
+        try { await vault.close(); } catch {}
+        // Fall through to file vault
+      }
+    }
   } else if (platform === "win32") {
     const vault = await createWinCredVault(options);
-    if (vault) return vault;
+    if (vault) {
+      try {
+        await vault.list();
+        await vault.set({
+          id: "__test__",
+          label: "test",
+          secret: "test",
+          metadata: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        await vault.delete("__test__");
+        return vault;
+      } catch {
+        try { await vault.close(); } catch {}
+      }
+    }
   } else if (platform === "darwin") {
     const vault = await createKeychainVault(options);
-    if (vault) return vault;
+    if (vault) {
+      try {
+        await vault.list();
+        await vault.set({
+          id: "__test__",
+          label: "test",
+          secret: "test",
+          metadata: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        await vault.delete("__test__");
+        return vault;
+      } catch {
+        try { await vault.close(); } catch {}
+      }
+    }
   }
 
   // Fallback to file vault (always available)

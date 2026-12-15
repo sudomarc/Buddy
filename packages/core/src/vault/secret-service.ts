@@ -29,7 +29,30 @@ export class SecretServiceVault implements CredentialVault {
     try {
       const { execFileSync } = await import("node:child_process");
       execFileSync("secret-tool", ["--version"], { stdio: "ignore", timeout: 2000 });
-      return true;
+      // Also test that we can actually store a credential
+      try {
+        const { execFileSync } = await import("node:child_process");
+        execFileSync(
+          "secret-tool",
+          [
+            "store",
+            "--label",
+            "test",
+            "application", "test-app",
+            "provider", "test-provider",
+          ],
+          { input: "test", stdio: "ignore", timeout: 5000 },
+        );
+        // Clean up
+        execFileSync(
+          "secret-tool",
+          ["clear", "application", "test-app", "provider", "test"],
+          { stdio: "ignore", timeout: 2000 },
+        );
+        return true;
+      } catch {
+        return false;
+      }
     } catch {
       // Fallback: try D-Bus directly
     }
@@ -240,6 +263,14 @@ export class SecretServiceVault implements CredentialVault {
     }
     if (error.message?.includes("permission") || error.message?.includes("access")) {
       return this.error("access_denied", "Access denied to Secret Service", error);
+    }
+    // Handle D-Bus connection errors (common in headless environments)
+    if (error.message?.includes("D-Bus") || error.message?.includes("dbus") || error.message?.includes("session bus") || error.message?.includes("Could not connect")) {
+      return this.error("unavailable", "Secret Service not available (D-Bus connection failed)", error);
+    }
+    // Handle GNOME Keyring specific errors
+    if (error.message?.includes("keyring") || error.message?.includes("Keyring")) {
+      return this.error("unavailable", "Secret Service not available (Keyring not available)", error);
     }
 
     return this.error("backend_error", `${context}: ${error.message ?? String(err)}`, error);

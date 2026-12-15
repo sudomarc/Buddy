@@ -27,7 +27,7 @@ function runCli(args, { env = {}, input } = {}) {
 
 async function tempProfile() {
   const directory = await mkdtemp(join(tmpdir(), 'buddy-tui-'));
-  return { directory, env: { BUDDY_CONFIG_DIR: directory } };
+  return { directory, env: { BUDDY_CONFIG_DIR: directory, BUDDY_VAULT_BACKEND: 'file' } };
 }
 
 /** A fake OpenAI-compatible server that can answer with an event stream. */
@@ -171,11 +171,11 @@ test('auth list shows the fingerprint but never the key', async () => {
   const result = await runCli(['auth', 'list'], { env });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout.includes('sk-list-secret'), false);
-  assert.match(result.stdout, /custom\s+Test provider\s+saved account\tsha256:[0-9a-f]{12}/);
+  assert.match(result.stdout, /custom\s+Test provider\tvault\tsha256:[0-9a-f]{12}/);
 
   const json = await runCli(['auth', 'list', '--json'], { env });
   assert.equal(json.stdout.includes('sk-list-secret'), false);
-  assert.equal(JSON.parse(json.stdout).accounts[0].source, 'account');
+  assert.equal(JSON.parse(json.stdout).accounts[0].source, 'vault');
 });
 
 test('auth logout removes the stored credential', async () => {

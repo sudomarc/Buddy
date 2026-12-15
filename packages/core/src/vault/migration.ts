@@ -6,11 +6,10 @@ export interface LegacyAuthStore {
   accounts: Record<string, {
     providerId: string;
     label: string;
-    type: "api-key";
+    type: string;
     key: string;
     createdAt: string;
     updatedAt: string;
-    metadata?: Record<string, string>;
   }>;
 }
 

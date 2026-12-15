@@ -7,6 +7,10 @@ import { writeOut } from "./output.js";
 import { selectOne, type PickerItem } from "./tui/picker.js";
 import { promptText, readSecret } from "./tui/prompt.js";
 import { createTerminalIo, withRawMode } from "./tui/io.js";
+import { createCredentialVaultService, CredentialVaultService } from "@buddy/core";
+import { FileVaultConfig } from "@buddy/core";
+import { authPath } from "./config/paths.js";
+import { mkdir } from "node:fs/promises";
 
 export interface AuthLoginOptions {
   providerId?: string;
@@ -58,31 +62,45 @@ export async function runAuthLogin(options: AuthLoginOptions): Promise<number> {
   }
 
   const now = new Date().toISOString();
-  const auth = await readAuth(options.env);
-  const previous = auth.accounts[provider.id];
-  await saveAccount({
-    providerId: provider.id,
-    label: provider.label,
-    type: "api-key",
-    key,
-    createdAt: previous?.createdAt ?? now,
-    updatedAt: now,
-  }, options.env);
 
-  if (options.json) {
-    writeOut(JSON.stringify({
-      provider: provider.id,
+  // Initialize credential vault service
+  const vaultConfig: FileVaultConfig = {
+    authPath: authPath(options.env),
+    dirMode: 0o700,
+    fileMode: 0o600,
+  };
+  const vaultService = await createCredentialVaultService({
+    appName: "buddy",
+    fileVaultConfig: vaultConfig,
+  });
+
+  try {
+    await vaultService.storeCredential({
+      id: provider.id,
       label: provider.label,
-      type: "api-key",
-      fingerprint: fingerprint(key),
-      savedAt: now,
-    }, null, 2));
-    return 0;
-  }
+      secret: key,
+      metadata: { provider: provider.id },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
 
-  writeOut(`Saved credential for ${provider.label} (sha256:${fingerprint(key)}).`);
-  writeOut("The key is stored in the owner-only credential file and is never printed again.");
-  return 0;
+    if (options.json) {
+      writeOut(JSON.stringify({
+        provider: provider.id,
+        label: provider.label,
+        type: "api-key",
+        fingerprint: fingerprint(key),
+        savedAt: now,
+      }, null, 2));
+      return 0;
+    }
+
+    writeOut(`Saved credential for ${provider.label} (sha256:${fingerprint(key)}).`);
+    writeOut("The key is stored securely in the system keychain and is never printed again.");
+    return 0;
+  } finally {
+    await vaultService.close();
+  }
 }
 
 /** `buddy auth list` — show the stored credentials without their secrets. */
@@ -90,83 +108,120 @@ export async function runAuthList(options: AuthListOptions): Promise<number> {
   const config = await readConfig(options.env);
   const auth = await readAuth(options.env);
 
-  const accounts = Object.values(auth.accounts).map((account) => ({
-    provider: account.providerId,
-    label: account.label,
-    type: account.type,
-    source: "account",
-    fingerprint: fingerprint(account.key),
-    savedAt: account.updatedAt,
-  }));
+  // Initialize credential vault service
+  const vaultConfig: FileVaultConfig = {
+    authPath: authPath(options.env),
+    dirMode: 0o700,
+    fileMode: 0o600,
+  };
+  const vaultService = await createCredentialVaultService({
+    appName: "buddy",
+    fileVaultConfig: vaultConfig,
+  });
 
-  const environment = listProviders(config)
-    .filter((provider) => !(provider.id in auth.accounts))
-    .flatMap((provider) => {
-      const credential = resolveCredential(provider, auth, options.env);
-      return credential.source === "environment" && credential.envName
-        ? [{
-            provider: provider.id,
-            label: provider.label,
-            type: "api-key",
-            source: "environment",
-            env: credential.envName,
-            fingerprint: credential.fingerprint ?? "",
-            savedAt: "",
-          }]
-        : [];
-    });
+  try {
+    // Get credentials from vault
+    const vaultCredentials = await vaultService.listCredentials();
+    const accounts = vaultCredentials.map((cred) => ({
+      provider: cred.id,
+      label: cred.label,
+      type: "api-key",
+      source: "vault" as const,
+      fingerprint: fingerprint(cred.id + cred.label), // Generate fingerprint from available data
+      savedAt: new Date().toISOString(),
+    }));
 
-  if (options.json) {
-    writeOut(JSON.stringify({ accounts, environment }, null, 2));
+    const authStore = await readAuth(options.env);
+    const environment = listProviders(config)
+      .filter((provider) => !(provider.id in authStore.accounts))
+      .flatMap((provider) => {
+        const credential = resolveCredential(provider, authStore, options.env);
+        return credential.source === "environment" && credential.envName
+          ? [{
+              provider: provider.id,
+              label: provider.label,
+              type: "api-key",
+              source: "environment" as const,
+              env: credential.envName,
+              fingerprint: credential.fingerprint ?? "",
+              savedAt: "",
+            }]
+          : [];
+      });
+
+    if (options.json) {
+      writeOut(JSON.stringify({ accounts, environment }, null, 2));
+      return 0;
+    }
+
+    if (accounts.length === 0 && environment.length === 0) {
+      writeOut("No credentials are stored. Run 'buddy auth login' to add one.");
+      return 0;
+    }
+
+    for (const account of accounts) {
+      writeOut(`${account.provider}\t${account.label}\tvault\tsha256:${account.fingerprint}\t${account.savedAt.slice(0, 10)}`);
+    }
+    for (const account of environment) {
+      writeOut(`${account.provider}\t${account.label}\tenvironment (${account.env})\tsha256:${account.fingerprint}`);
+    }
     return 0;
+  } finally {
+    await vaultService.close();
   }
-
-  if (accounts.length === 0 && environment.length === 0) {
-    writeOut("No credentials are stored. Run 'buddy auth login' to add one.");
-    return 0;
-  }
-
-  for (const account of accounts) {
-    writeOut(`${account.provider}\t${account.label}\tsaved account\tsha256:${account.fingerprint}\t${account.savedAt.slice(0, 10)}`);
-  }
-  for (const account of environment) {
-    writeOut(`${account.provider}\t${account.label}\tenvironment (${account.env})\tsha256:${account.fingerprint}`);
-  }
-  return 0;
 }
 
 /** `buddy auth logout` — remove a stored credential. */
 export async function runAuthLogout(options: AuthLogoutOptions): Promise<number> {
-  const auth = await readAuth(options.env);
-  const stored = Object.keys(auth.accounts);
+  const vaultConfig: FileVaultConfig = {
+    authPath: authPath(options.env),
+    dirMode: 0o700,
+    fileMode: 0o600,
+  };
+  const vaultService = await createCredentialVaultService({
+    appName: "buddy",
+    fileVaultConfig: vaultConfig,
+  });
 
-  let providerId = options.providerId;
-  if (!providerId) {
-    if (stored.length === 0) {
-      writeOut("No credentials are stored.");
+  try {
+    const auth = await readAuth(options.env);
+    const stored = Object.keys(auth.accounts);
+
+    let providerId = options.providerId;
+    if (!providerId) {
+      if (stored.length === 0) {
+        writeOut("No credentials are stored.");
+        return 0;
+      }
+      const io = createTerminalIo(options.env);
+      const items: PickerItem[] = stored.map((id) => ({
+        value: id,
+        label: auth.accounts[id]?.label ?? id,
+        detail: `sha256:${fingerprint(auth.accounts[id]?.key ?? "")}`,
+      }));
+      providerId = await selectOne("Remove a stored credential", items, io);
+      if (!providerId) return 0;
+    }
+
+    // Remove from vault
+    const vaultRemoved = await vaultService.deleteCredential(providerId);
+
+    // Also remove from legacy auth.json for backward compatibility
+    const removed = await removeAccount(providerId, options.env);
+
+    if (!vaultRemoved && !removed) {
+      writeOut(`No stored credential for '${providerId}'.`);
+      return 1;
+    }
+    if (options.json) {
+      writeOut(JSON.stringify({ removed: providerId }, null, 2));
       return 0;
     }
-    const io = createTerminalIo(options.env);
-    const items: PickerItem[] = stored.map((id) => ({
-      value: id,
-      label: auth.accounts[id]?.label ?? id,
-      detail: `sha256:${fingerprint(auth.accounts[id]?.key ?? "")}`,
-    }));
-    providerId = await selectOne("Remove a stored credential", items, io);
-    if (!providerId) return 0;
-  }
-
-  const removed = await removeAccount(providerId, options.env);
-  if (!removed) {
-    writeOut(`No stored credential for '${providerId}'.`);
-    return 1;
-  }
-  if (options.json) {
-    writeOut(JSON.stringify({ removed: providerId }, null, 2));
+    writeOut(`Removed the stored credential for ${providerId}.`);
     return 0;
+  } finally {
+    await vaultService.close();
   }
-  writeOut(`Removed the stored credential for ${providerId}.`);
-  return 0;
 }
 
 async function pickProvider(

@@ -42,4 +42,11 @@ export {
   verifyMigration,
   cleanupLegacyStore,
   MigrationResult,
+  ProviderDefinition,
 } from "./migration.js";
+
+export {
+  CredentialVaultService,
+  CredentialVaultServiceOptions,
+  createCredentialVaultService,
+} from "./credential-vault.js";
