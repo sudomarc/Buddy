@@ -35,6 +35,14 @@ await build({
   legalComments: "none",
   define: { __BUDDY_VERSION__: JSON.stringify(version) },
   logLevel: "warning",
+  // Exclude Playwright and its dependencies from the bundle
+  // Playwright has native dependencies and uses dynamic requires that don't work in SEA
+  external: [
+    "playwright",
+    "playwright-core",
+    "playwright-core/**",
+    "playwright/**",
+  ],
 });
 
 await writeFile(seaConfig, `${JSON.stringify({
