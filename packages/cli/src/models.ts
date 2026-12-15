@@ -1,4 +1,3 @@
-import { OpenAICompatibleProvider } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
 import { writeOut } from "./output.js";
 
@@ -19,12 +18,7 @@ export async function runModels(options: ModelsOptions): Promise<number> {
     env: options.env ?? process.env,
   });
 
-  const provider = new OpenAICompatibleProvider({
-    baseUrl: target.provider.baseUrl,
-    providerId: target.provider.id,
-    ...(target.credential.key === undefined ? {} : { apiKey: target.credential.key }),
-  });
-  const models = await provider.listModels(options.signal);
+  const models = await target.adapter.listModels(options.signal);
   if (options.json) {
     writeOut(JSON.stringify(models, null, 2));
     return 0;

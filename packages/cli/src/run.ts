@@ -1,6 +1,5 @@
 import {
   AgentRuntime,
-  OpenAICompatibleProvider,
   type ChatMessage,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
@@ -41,13 +40,7 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   }
   messages.push({ role: "user", content: options.prompt });
 
-  const provider = new OpenAICompatibleProvider({
-    baseUrl: target.provider.baseUrl,
-    providerId: target.provider.id,
-    ...(target.credential.key === undefined ? {} : { apiKey: target.credential.key }),
-  });
-
-  const buddy = new AgentRuntime(provider, tools, policy, options.maxSteps);
+  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps);
   const result = await buddy.run({
     userId: "local-cli",
     model,

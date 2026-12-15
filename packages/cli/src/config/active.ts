@@ -27,6 +27,7 @@ export function resolveProviderDefinition(
       requiresKey: false,
       local: isLoopback(custom.baseUrl),
       note: "Configured endpoint.",
+      protocol: "openai-compatible",
     };
   }
 
@@ -59,6 +60,7 @@ export function listProviders(config: BuddyConfig): ProviderDefinition[] {
       requiresKey: false,
       local: isLoopback(custom.baseUrl),
       note: "Configured endpoint.",
+      protocol: "openai-compatible",
     });
   }
 
