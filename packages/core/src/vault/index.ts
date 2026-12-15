@@ -1,0 +1,44 @@
+export {
+  CredentialVault,
+  VaultCredential,
+  VaultResult,
+  VaultError,
+  VaultErrorCode,
+  VaultOptions,
+  VaultFactory,
+} from "./types.js";
+
+export {
+  SecretServiceVault,
+  createSecretServiceVault,
+} from "./secret-service.js";
+
+export {
+  WinCredVault,
+  createWinCredVault,
+} from "./wincred.js";
+
+export {
+  KeychainVault,
+  createKeychainVault,
+} from "./keychain.js";
+
+export {
+  FileVault,
+  createFileVault,
+} from "./file-vault.js";
+
+export {
+  detectPlatformVault,
+  createBestVault,
+  createVaultByName,
+  vaultFactory,
+  PlatformVaultInfo,
+} from "./factory.js";
+
+export {
+  migrateFromLegacyStore,
+  verifyMigration,
+  cleanupLegacyStore,
+  MigrationResult,
+} from "./migration.js";

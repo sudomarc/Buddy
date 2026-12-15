@@ -41,7 +41,7 @@ Current backlog and dependencies:
 | 2 | #2 | Durable encrypted user-scoped memory | #3 key-vault contract |
 | 3 | #19 | Native provider adapters and truthful capability discovery | Existing provider contract; coordinate image input with #5 |
 | 4 | #4 | Usable desktop application and native permission UX | #2, #3 and existing core |
-| 5 | #5 | Vision transport and real X11 computer-control agent loop | #19 image capability contract; existing X11 host |
+| 5 | #5 | Vision transport and real X11 computer-control agent loop | Existing X11 host; image capability contract is #5's own work |
 | 6 | #14 | Permission-scoped browser and filesystem tools | Tool registry, security policy and host integration |
 | 7 | #15 | Multi-step planning, observation, verification and recovery | #4, #5 and #14 |
 | 8 | #16 | Wayland, Windows and macOS computer adapters | Stable ComputerController contract and #5 |
@@ -101,6 +101,7 @@ Record the exact commands, exit status and meaningful results. Never describe a 
 Before committing and again before completing the PR:
 
 - Inspect `git diff --check`, `git diff`, `git status --short`, and the changed-file list.
+- Inspect the complete committed diff against the PR base: `git diff origin/main...HEAD`, `git diff --check origin/main...HEAD`, `git diff --stat origin/main...HEAD`.
 - Look for secrets, accidental generated artifacts, unrelated changes, weakened permissions, dead code, unsafe defaults, missing cleanup and unhandled error paths.
 - Verify documentation matches the implementation and does not claim unsupported platforms/capabilities.
 - Confirm package versions and workspace boundaries remain consistent.
@@ -108,13 +109,14 @@ Before committing and again before completing the PR:
 - Fix discovered issues before asking for review.
 
 ### F. Pull request and issue bookkeeping
-- Open a PR to `main` with a concise technical summary, linked issue (for example, `Closes #3`), risks, migration notes and exact verification results.
+- Open a PR to `main` with a concise technical summary, linked issue (for example, `Refs #3` for partial implementation, `Closes #3` only when all acceptance criteria are implemented and verified), risks, migration notes and exact verification results.
 - Keep CI running and inspect every required check, review comment and workflow result. A green local test suite does not replace required CI.
 - Do not close an issue when a PR is merely open. Close it only after the implementation is merged and every acceptance criterion is evidenced. If the repository workflow requires owner approval before merge, stop at that approval gate; never bypass `AGENTS.md`.
 - Do not leave a verified, approved PR open without a concrete blocker. Merge it when required checks pass and repository governance permits it.
 - Update the issue checklist only when the exact criterion is proven. Include PR/commit links and test evidence in an issue comment. Keep partial criteria unchecked.
 - If an issue is blocked, leave it open, state the precise blocker, required decision and safe next action. Do not close it as completed or not planned without owner authorization.
 - If implementation reveals missing scope, create a linked issue with testable acceptance criteria rather than silently expanding the current PR.
+- Never close an issue just because a PR has been merged. Use `Refs #N` for partial implementation PRs; `Closes #N` only when every acceptance criterion is implemented and verified.
 
 ## 4. Product-specific rules
 
