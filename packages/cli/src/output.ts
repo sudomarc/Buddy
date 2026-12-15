@@ -12,58 +12,129 @@ export function generalHelp(): string {
   return `BUDDY ${CLI_VERSION} — a personal AI agent that runs on your machine.
 
 Usage:
+  buddy                    Start the interactive terminal interface
   buddy <command> [options]
 
 Commands:
-  run       Send a prompt to an OpenAI-compatible provider
-  models    List models exposed by a provider
-  doctor    Check the local runtime and optional desktop capabilities
-  demo      Run a deterministic local agent loop (no network, no API key)
-  version   Print the BUDDY version
-  help      Show this help
+  tui        Start the interactive terminal interface
+  auth       Store, list and remove provider credentials
+  providers  List the providers you can use
+  models     List models exposed by a provider
+  run        Send a prompt to an OpenAI-compatible provider
+  doctor     Check the local runtime and optional desktop capabilities
+  demo       Run a deterministic local agent loop (no network, no API key)
+  version    Print the BUDDY version
+  help       Show this help
 
 Common options:
   -h, --help       Show help for a command
   -v, --version    Print the BUDDY version
 
 Credentials:
-  Provider API keys are read from an environment variable at runtime. They are
-  never written to disk, printed, or included in diagnostics.
+  Store a provider key once with 'buddy auth login'. Keys are written to an
+  owner-only file under ~/.config/buddy and are never printed. A saved key
+  takes precedence over an environment variable for the same provider.
+
+Inside the terminal interface:
+  /connect     Choose a provider and enter its API key
+  /models      Choose a model from the active provider
+  /provider    Switch provider        /model <id>  Set the model
+  /key         Show the active credential     /session  Show session details
+  /clear       Clear the conversation  /quit      Leave BUDDY
 
 Run 'buddy <command> --help' for command-specific options.`;
 }
 
-export function runHelp(): string {
+export function tuiHelp(): string {
   return `Usage:
-  buddy run --base-url <url> --model <id> [options] <prompt>
+  buddy tui
 
-Sends a single prompt through the BUDDY agent loop to an OpenAI-compatible
-chat-completions endpoint. The agent may call the built-in read-only get_time
-tool; all other tools are unavailable in this release.
+Starts the interactive terminal interface: a conversational agent loop with
+provider, model and credential management.
+
+Commands inside the interface:
+  /connect [provider]   Choose a provider and enter its API key
+  /providers             List providers and their credential state
+  /models                Choose a model from the active provider
+  /model <id>            Set the model directly
+  /provider <id>         Switch to another provider
+  /key                   Show which credential is active (never the key)
+  /session               Show the session details
+  /clear                 Clear the conversation
+  /help                  Show the command list
+  /quit                  Leave BUDDY
+
+Keys:
+  enter submit · ↑/↓ history · ctrl+c cancel or exit · ctrl+d exit`;
+}
+
+export function authHelp(): string {
+  return `Usage:
+  buddy auth login [provider] [options]
+  buddy auth list [--json]
+  buddy auth logout [provider] [--json]
+
+Stores provider API keys in an owner-only file under ~/.config/buddy
+(override the location with BUDDY_CONFIG_DIR). The key itself is never
+printed again; listings show only a short sha256 fingerprint.
+
+Actions:
+  login     Store a credential for a provider
+  list      Show stored credentials and environment connections
+  logout    Remove a stored credential
 
 Options:
-  --base-url <url>       Provider base URL (required), e.g. https://api.openai.com/v1
-  --model <id>           Model identifier (required)
+  --provider <id>    Provider to use (otherwise an interactive picker)
+  --base-url <url>   Endpoint for a provider without a built-in one
+  --key-stdin        Read the key from standard input (for scripts)
+  --json             Print JSON
+  -h, --help         Show this help`;
+}
+
+export function providersHelp(): string {
+  return `Usage:
+  buddy providers
+
+Lists the providers BUDDY can talk to. Every provider speaks the
+OpenAI-compatible chat-completions protocol.`;
+}
+
+export function runHelp(): string {
+  return `Usage:
+  buddy run [--base-url <url>] [--model <id>] [options] <prompt>
+
+Sends a single prompt through the BUDDY agent loop. Without --base-url the
+configured provider and model are used. The agent may call the built-in
+read-only get_time tool; all other tools are unavailable in this release.
+
+Options:
+  --base-url <url>       Override the provider endpoint
+  --provider <id>        Use a specific provider
+  --model <id>           Model identifier (default: the configured model)
   --system <text>        Optional system message
-  --api-key-env <name>   Environment variable holding the API key (default: BUDDY_API_KEY)
+  --api-key-env <name>   Environment variable holding the API key; it wins
+                         over the stored credential
   --max-steps <n>        Maximum agent steps, 1-32 (default: 8)
   --json                 Print a JSON result
   -h, --help             Show this help
 
 Examples:
   BUDDY_API_KEY=... buddy run --base-url https://api.openai.com/v1 --model gpt-4o-mini "Summarize this project"
+  buddy auth login openai && buddy run "What time is it?"
   buddy run --base-url http://127.0.0.1:11434/v1 --model llama3 "What time is it?"`;
 }
 
 export function modelsHelp(): string {
   return `Usage:
-  buddy models --base-url <url> [options]
+  buddy models [--base-url <url>] [--provider <id>] [options]
 
-Lists models exposed by an OpenAI-compatible provider.
+Lists models exposed by an OpenAI-compatible provider. Without --base-url the
+configured provider is used.
 
 Options:
-  --base-url <url>       Provider base URL (required)
-  --api-key-env <name>   Environment variable holding the API key (default: BUDDY_API_KEY)
+  --base-url <url>       Override the provider endpoint
+  --provider <id>        Use a specific provider
+  --api-key-env <name>   Environment variable holding the API key
   --json                 Print a JSON array
   -h, --help             Show this help`;
 }
@@ -72,9 +143,10 @@ export function doctorHelp(): string {
   return `Usage:
   buddy doctor [--json]
 
-Checks the embedded Node runtime, the operating system, provider credential
-presence, and optional Linux X11 desktop-control dependencies. It never prints
-credential values and does not change the system.`;
+Checks the embedded Node runtime, the operating system, the configured
+provider and its credential, the permissions of the credential file, and
+optional Linux X11 desktop-control dependencies. It never prints credential
+values and does not change the system.`;
 }
 
 export function demoHelp(): string {

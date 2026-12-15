@@ -1,0 +1,79 @@
+import { UsageError } from "./args.js";
+import { resolveProviderDefinition } from "./config/active.js";
+import type { ProviderDefinition } from "./config/catalog.js";
+import { resolveCredential, type ResolvedCredential } from "./config/credentials.js";
+import { readAuth, readConfig } from "./config/store.js";
+import { DEFAULT_API_KEY_ENV } from "./runtime.js";
+
+export interface TargetRequest {
+  /** Overrides the endpoint of the selected provider. */
+  baseUrl?: string;
+  /** Overrides the configured model. */
+  model?: string;
+  /** Overrides the configured provider. */
+  providerId?: string;
+  /** An explicitly requested environment variable wins over a saved account. */
+  explicitEnvName?: string;
+  /** Fail when no model can be determined. */
+  requireModel?: boolean;
+  env: NodeJS.ProcessEnv;
+}
+
+export interface ResolvedTarget {
+  provider: ProviderDefinition;
+  credential: ResolvedCredential;
+  /** The model to use, when one was requested or configured. */
+  model?: string;
+}
+
+/**
+ * Resolves the provider, credential and model a command should use.
+ *
+ * The configured provider is used by default; `--base-url` on its own falls
+ * back to a generic OpenAI-compatible endpoint that reads `BUDDY_API_KEY`.
+ */
+export async function resolveTarget(request: TargetRequest): Promise<ResolvedTarget> {
+  const config = await readConfig(request.env);
+  const auth = await readAuth(request.env);
+
+  const providerId = request.providerId ?? config.provider;
+  let provider: ProviderDefinition;
+
+  if (providerId) {
+    const resolved = resolveProviderDefinition(config, providerId);
+    if (!resolved) {
+      const known = [...(config.providers ? Object.keys(config.providers) : []), "openai"].join(", ");
+      throw new UsageError(`Unknown provider '${providerId}'. Known providers: ${known}.`);
+    }
+    provider = request.baseUrl ? { ...resolved, baseUrl: request.baseUrl } : resolved;
+  } else if (request.baseUrl) {
+    provider = {
+      id: "openai-compatible",
+      label: "OpenAI-compatible endpoint",
+      baseUrl: request.baseUrl,
+      env: [DEFAULT_API_KEY_ENV],
+      requiresKey: false,
+      local: false,
+      note: "",
+    };
+  } else {
+    throw new UsageError(
+      "No provider is configured. Run 'buddy auth login' to store one, or pass --base-url.",
+    );
+  }
+
+  const credential = resolveCredential(provider, auth, request.env, {
+    ...(request.explicitEnvName ? { explicitEnvName: request.explicitEnvName } : {}),
+  });
+
+  const model = request.model ?? config.model;
+  if (request.requireModel && !model) {
+    throw new UsageError("No model is selected. Run 'buddy models' to choose one, or pass --model.");
+  }
+
+  return {
+    provider,
+    credential,
+    ...(model ? { model } : {}),
+  };
+}

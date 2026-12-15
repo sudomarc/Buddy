@@ -6,18 +6,35 @@ BUDDY is an independent personal AI agent built around Bring Your Own Key (BYOK)
 
 ## Current project status
 
-The TypeScript core includes provider contracts, an OpenAI-compatible adapter, a bounded agent/tool loop, default-deny permissions, strict JSON Schema validation at the executable tool boundary, a volatile memory prototype, and a ComputerController contract with validated computer-use tool definitions.
+The TypeScript core includes provider contracts, an OpenAI-compatible adapter with server-sent-event streaming, a bounded agent/tool loop that reports progress events, default-deny permissions, strict JSON Schema validation at the executable tool boundary, a volatile memory prototype, and a ComputerController contract with validated computer-use tool definitions.
 
-The first native host, `@buddy/computer-x11`, implements real computer control on Linux X11 through `xdotool`, `wmctrl` and `scrot`, with a visible `yad` control banner and a latching emergency stop. Native Windows/macOS adapters, desktop UI, vision transport, durable memory and secure credential storage remain future work. See `docs/COMPUTER_ENGINE.md` for host requirements and limitations.
+The first native host, `@buddy/computer-x11`, implements real computer control on Linux X11 through `xdotool`, `wmctrl` and `scrot`, with a visible `yad` control banner and a latching emergency stop. Native Windows/macOS adapters, desktop UI, vision transport and durable memory remain future work. See `docs/COMPUTER_ENGINE.md` for host requirements and limitations.
 
-`@buddy/cli` provides the first installable product surface: `buddy --version`, `--help`, `models`, `doctor`, `demo`, and a real `run` command that sends a prompt through the agent/tool loop to any OpenAI-compatible endpoint. Provider keys are read from an environment variable at runtime and are never stored or printed.
+`@buddy/cli` provides the installable product surface. `buddy` starts the interactive terminal interface: a conversational agent loop with a line editor, streamed replies, arrow-key provider and model pickers, and hidden API-key entry. The same management is available without a terminal through `buddy auth login|list|logout`, `buddy providers`, `buddy models` and `buddy run`. Provider keys are stored in an owner-only file (`0600`) under `~/.config/buddy`, are never printed, and are shown only as a short sha256 fingerprint.
 
-The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: `buddy 0.1.1` is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [v0.1.1 release page](https://github.com/sudomarc/Buddy/releases/tag/v0.1.1). See `docs/RELEASING.md` for the exact procedure and current limits.
+The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: `buddy 0.1.2` is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [v0.1.2 release page](https://github.com/sudomarc/Buddy/releases/tag/v0.1.2). See `docs/RELEASING.md` for the exact procedure and current limits.
 
 ## Requirements
 
 - Node.js 22 or newer (development only; the packaged CLI embeds Node)
 - npm 10 or newer
+
+## Using BUDDY
+
+```bash
+buddy                    # interactive terminal interface
+buddy auth login openai  # store a provider key (hidden input)
+buddy auth list          # show stored credentials (fingerprints only)
+buddy providers          # list the providers you can use
+buddy models             # list the models of the active provider
+buddy run "what time is it?"
+```
+
+Inside the terminal interface: `/connect` chooses a provider and stores its key,
+`/models` chooses a model, `/provider` and `/model` switch directly, `/key`
+shows which credential is active, `/session` shows the session, `/clear` resets
+the conversation and `/quit` leaves. Without a terminal the same commands are
+read one per line from standard input.
 
 ## Commands
 

@@ -5,6 +5,7 @@ import {
   type ModelInfo,
   type ProviderRequest,
   type ProviderResponse,
+  type ProviderStreamHandlers,
 } from "./types.js";
 
 export interface OpenAICompatibleOptions {
@@ -28,6 +29,23 @@ interface CompletionPayload {
       content?: unknown;
       tool_calls?: Array<{
         id?: unknown;
+        function?: { name?: unknown; arguments?: unknown };
+      }>;
+    };
+  }>;
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+  error?: { message?: unknown };
+}
+
+interface StreamPayload {
+  choices?: Array<{
+    finish_reason?: unknown;
+    delta?: {
+      content?: unknown;
+      tool_calls?: Array<{
+        index?: unknown;
+        id?: unknown;
+        type?: unknown;
         function?: { name?: unknown; arguments?: unknown };
       }>;
     };
@@ -93,6 +111,40 @@ export class OpenAICompatibleProvider implements ChatProvider {
   }
 
   async complete(request: ProviderRequest): Promise<ProviderResponse> {
+    const body = this.buildBody(request);
+    const payload = await this.request<CompletionPayload>("/chat/completions", {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal: request.signal,
+    });
+    return normalizeCompletion(payload);
+  }
+
+  /**
+   * Streams the completion as server-sent events. Endpoints that ignore the
+   * streaming flag and answer with a normal JSON body are handled by the same
+   * normalization path, so a provider without streaming support still works.
+   */
+  async stream(request: ProviderRequest, handlers: ProviderStreamHandlers): Promise<ProviderResponse> {
+    const body = { ...this.buildBody(request), stream: true };
+    const response = await this.send("/chat/completions", {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal: request.signal,
+      accept: "text/event-stream",
+    });
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("text/event-stream")) {
+      const payload = await this.parseJson<CompletionPayload>(response);
+      assertOk(response, payload);
+      return normalizeCompletion(payload);
+    }
+
+    return this.consumeEventStream(response, handlers, request.signal);
+  }
+
+  private buildBody(request: ProviderRequest): Record<string, unknown> {
     if (!request.model.trim()) throw new TypeError("A model identifier is required.");
     if (request.messages.length === 0) throw new TypeError("At least one message is required.");
 
@@ -111,63 +163,111 @@ export class OpenAICompatibleProvider implements ChatProvider {
         },
       }));
     }
+    return body;
+  }
 
-    const payload = await this.request<CompletionPayload>("/chat/completions", {
-      method: "POST",
-      body: JSON.stringify(body),
-      signal: request.signal,
-    });
+  private async consumeEventStream(
+    response: Response,
+    handlers: ProviderStreamHandlers,
+    signal?: AbortSignal,
+  ): Promise<ProviderResponse> {
+    const body = response.body;
+    if (!body) throw new ProviderError("Provider returned an empty event stream.");
 
-    const choice = payload.choices?.[0];
-    if (!choice?.message) throw new ProviderError("Provider returned no completion choice.");
+    const decoder = new TextDecoder();
+    const toolCalls = new Map<number, { id: string; name: string; args: string }>();
+    let content = "";
+    let finishReason = "unknown";
+    let usage: NonNullable<ProviderResponse["usage"]> | undefined;
+    let buffer = "";
 
-    const rawMessage = choice.message;
-    const toolCalls = (rawMessage.tool_calls ?? []).map((call) => {
-      const id = readString(call.id, "");
-      const name = readString(call.function?.name, "");
-      const rawArgs = call.function?.arguments;
-      if (!id || !name || typeof rawArgs !== "string") {
-        throw new ProviderError("Provider returned a malformed tool call.");
-      }
-      let parsed: unknown;
+    const consumeLine = (line: string): boolean => {
+      const trimmed = line.trim();
+      if (trimmed.length === 0 || !trimmed.startsWith("data:")) return false;
+      const data = trimmed.slice("data:".length).trim();
+      if (data === "[DONE]") return true;
+
+      let payload: StreamPayload;
       try {
-        parsed = JSON.parse(rawArgs);
+        payload = JSON.parse(data) as StreamPayload;
       } catch (cause) {
-        throw new ProviderError(`Provider returned invalid JSON arguments for tool '${name}'.`, undefined, { cause });
+        throw new ProviderError("Provider returned an invalid event-stream payload.", response.status, { cause });
       }
-      const args = asRecord(parsed);
-      return { id, name, arguments: args };
-    });
+      if (payload.error) {
+        const detail = readString(payload.error.message, `HTTP ${response.status}`);
+        throw new ProviderError(`AI provider request failed: ${detail}`, response.status);
+      }
 
-    const message: ChatMessage = {
-      role: "assistant",
-      content: typeof rawMessage.content === "string" ? rawMessage.content : "",
+      const choice = payload.choices?.[0];
+      const delta = choice?.delta;
+      if (typeof delta?.content === "string" && delta.content.length > 0) {
+        content += delta.content;
+        handlers.onTextDelta?.(delta.content);
+      }
+      for (const [position, call] of (delta?.tool_calls ?? []).entries()) {
+        const index = typeof call.index === "number" ? call.index : position;
+        const existing = toolCalls.get(index) ?? { id: "", name: "", args: "" };
+        if (typeof call.id === "string" && call.id.length > 0) existing.id = call.id;
+        if (typeof call.function?.name === "string" && call.function.name.length > 0) {
+          existing.name = call.function.name;
+        }
+        if (typeof call.function?.arguments === "string") existing.args += call.function.arguments;
+        toolCalls.set(index, existing);
+      }
+      if (typeof choice?.finish_reason === "string") finishReason = choice.finish_reason;
+      if (payload.usage) {
+        const next: NonNullable<ProviderResponse["usage"]> = {};
+        if (typeof payload.usage.prompt_tokens === "number") next.inputTokens = payload.usage.prompt_tokens;
+        if (typeof payload.usage.completion_tokens === "number") next.outputTokens = payload.usage.completion_tokens;
+        if (Object.keys(next).length > 0) usage = next;
+      }
+      return false;
     };
-    if (toolCalls.length > 0) message.toolCalls = toolCalls;
 
-    const usage: NonNullable<ProviderResponse["usage"]> = {};
-    if (typeof payload.usage?.prompt_tokens === "number") usage.inputTokens = payload.usage.prompt_tokens;
-    if (typeof payload.usage?.completion_tokens === "number") usage.outputTokens = payload.usage.completion_tokens;
+    const reader = body.getReader();
+    try {
+      for (;;) {
+        if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline !== -1) {
+          const line = buffer.slice(0, newline);
+          buffer = buffer.slice(newline + 1);
+          if (consumeLine(line)) return buildStreamResponse(content, toolCalls, finishReason, usage);
+          newline = buffer.indexOf("\n");
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim().length > 0) consumeLine(buffer);
+    } finally {
+      reader.releaseLock();
+    }
 
-    const response: ProviderResponse = {
-      message,
-      finishReason: readString(choice.finish_reason, "unknown"),
-    };
-    if (Object.keys(usage).length > 0) response.usage = usage;
-    return response;
+    return buildStreamResponse(content, toolCalls, finishReason, usage);
   }
 
   private async request<T>(
     path: string,
     init: { method: "GET" | "POST"; body?: string; signal?: AbortSignal },
   ): Promise<T> {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const response = await this.send(path, init);
+    const payload = await this.parseJson<T>(response);
+    assertOk(response, payload);
+    return payload;
+  }
+
+  private async send(
+    path: string,
+    init: { method: "GET" | "POST"; body?: string; signal?: AbortSignal; accept?: string },
+  ): Promise<Response> {
+    const headers: Record<string, string> = { Accept: init.accept ?? "application/json" };
     if (init.body !== undefined) headers["Content-Type"] = "application/json";
     if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
 
-    let response: Response;
     try {
-      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      return await this.fetchImpl(`${this.baseUrl}${path}`, {
         method: init.method,
         headers,
         ...(init.body === undefined ? {} : { body: init.body }),
@@ -176,25 +276,98 @@ export class OpenAICompatibleProvider implements ChatProvider {
     } catch (cause) {
       throw new ProviderError("Could not reach the configured AI provider.", undefined, { cause });
     }
+  }
 
+  private async parseJson<T>(response: Response): Promise<T> {
     const text = await response.text();
-    let payload: unknown;
     try {
-      payload = text.length > 0 ? JSON.parse(text) : {};
+      return (text.length > 0 ? JSON.parse(text) : {}) as T;
     } catch (cause) {
       throw new ProviderError(`Provider returned non-JSON data (HTTP ${response.status}).`, response.status, { cause });
     }
-
-    if (!response.ok) {
-      const errorPayload = typeof payload === "object" && payload !== null
-        ? (payload as CompletionPayload).error?.message
-        : undefined;
-      const detail = typeof errorPayload === "string" ? errorPayload : `HTTP ${response.status}`;
-      throw new ProviderError(`AI provider request failed: ${detail}`, response.status);
-    }
-
-    return payload as T;
   }
+}
+
+function assertOk(response: Response, payload: unknown): void {
+  if (response.ok) return;
+  const detail = readErrorMessage(payload) ?? `HTTP ${response.status}`;
+  throw new ProviderError(`AI provider request failed: ${detail}`, response.status);
+}
+
+function readErrorMessage(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const error = (payload as { error?: unknown }).error;
+  if (typeof error !== "object" || error === null) return undefined;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === "string" ? message : undefined;
+}
+
+function normalizeCompletion(payload: CompletionPayload): ProviderResponse {
+  const choice = payload.choices?.[0];
+  if (!choice?.message) throw new ProviderError("Provider returned no completion choice.");
+
+  const rawMessage = choice.message;
+  const toolCalls = (rawMessage.tool_calls ?? []).map((call) => {
+    const id = readString(call.id, "");
+    const name = readString(call.function?.name, "");
+    const rawArgs = call.function?.arguments;
+    if (!id || !name || typeof rawArgs !== "string") {
+      throw new ProviderError("Provider returned a malformed tool call.");
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawArgs);
+    } catch (cause) {
+      throw new ProviderError(`Provider returned invalid JSON arguments for tool '${name}'.`, undefined, { cause });
+    }
+    const args = asRecord(parsed);
+    return { id, name, arguments: args };
+  });
+
+  const message: ChatMessage = {
+    role: "assistant",
+    content: typeof rawMessage.content === "string" ? rawMessage.content : "",
+  };
+  if (toolCalls.length > 0) message.toolCalls = toolCalls;
+
+  const usage: NonNullable<ProviderResponse["usage"]> = {};
+  if (typeof payload.usage?.prompt_tokens === "number") usage.inputTokens = payload.usage.prompt_tokens;
+  if (typeof payload.usage?.completion_tokens === "number") usage.outputTokens = payload.usage.completion_tokens;
+
+  const response: ProviderResponse = {
+    message,
+    finishReason: readString(choice.finish_reason, "unknown"),
+  };
+  if (Object.keys(usage).length > 0) response.usage = usage;
+  return response;
+}
+
+function buildStreamResponse(
+  content: string,
+  toolCalls: Map<number, { id: string; name: string; args: string }>,
+  finishReason: string,
+  usage: NonNullable<ProviderResponse["usage"]> | undefined,
+): ProviderResponse {
+  const message: ChatMessage = { role: "assistant", content };
+  const calls = [...toolCalls.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([, call]) => {
+      if (!call.id || !call.name) {
+        throw new ProviderError("Provider returned a malformed tool call.");
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(call.args.length === 0 ? "{}" : call.args);
+      } catch (cause) {
+        throw new ProviderError(`Provider returned invalid JSON arguments for tool '${call.name}'.`, undefined, { cause });
+      }
+      return { id: call.id, name: call.name, arguments: asRecord(parsed) };
+    });
+  if (calls.length > 0) message.toolCalls = calls;
+
+  const response: ProviderResponse = { message, finishReason };
+  if (usage && Object.keys(usage).length > 0) response.usage = usage;
+  return response;
 }
 
 function toWireMessage(message: ChatMessage): Record<string, unknown> {

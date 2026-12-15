@@ -1,4 +1,3 @@
-import { OpenAICompatibleProvider } from "@buddy/core";
 import { UsageError } from "./args.js";
 
 export const DEFAULT_API_KEY_ENV = "BUDDY_API_KEY";
@@ -20,15 +19,4 @@ export function readApiKey(envName: string, env: NodeJS.ProcessEnv = process.env
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   return trimmed.length === 0 ? undefined : trimmed;
-}
-
-export function createProvider(baseUrl: string, apiKeyEnv: string): OpenAICompatibleProvider {
-  const apiKey = readApiKey(apiKeyEnv);
-  return new OpenAICompatibleProvider(
-    apiKey === undefined ? { baseUrl } : { baseUrl, apiKey },
-  );
-}
-
-export function keyStatus(envName: string, env: NodeJS.ProcessEnv = process.env): "set" | "unset" {
-  return readApiKey(envName, env) === undefined ? "unset" : "set";
 }

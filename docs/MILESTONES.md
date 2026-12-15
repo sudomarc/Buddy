@@ -8,19 +8,22 @@ A milestone is complete only when end-to-end behavior and acceptance checks pass
 - [x] User-scoped memory contract and in-memory prototype (VERIFIED).
 - [x] Computer-control contract and validated tool definitions (VERIFIED).
 - [x] General tool argument JSON Schema validation (VERIFIED).
+- [x] Server-sent-event streaming with a non-streaming fallback, and agent progress events (VERIFIED).
 - [ ] Durable encrypted memory implementation (NOT STARTED).
-- [ ] Secure API-key storage (NOT STARTED).
+- [ ] Secure API-key storage (PARTIAL: owner-only local file, no OS keychain).
 
 Acceptance: core typecheck/tests pass; computer tools are sensitive and cannot run under the default-deny policy.
 
-## M1 — Desktop foundation (NOT STARTED)
-- [ ] Desktop shell, chat and session history.
-- [ ] Provider setup, model discovery and secure credential entry.
-- [ ] Memory inspection/edit/delete UI.
-- [ ] Permission settings, activity log, cancellation and global stop.
-- [ ] OS permission onboarding.
+## M1 — Desktop foundation (IN PROGRESS)
+- [x] Terminal interface with a line editor, streamed replies, a conversational loop and slash commands (VERIFIED).
+- [x] Provider setup, model discovery and hidden credential entry in the terminal interface, with non-interactive equivalents (VERIFIED).
+- [ ] Desktop shell, chat and session history (NOT STARTED).
+- [ ] Memory inspection/edit/delete UI (NOT STARTED).
+- [ ] Permission settings, activity log, cancellation and global stop (PARTIAL: a running terminal turn can be cancelled; there is no global stop yet).
+- [ ] OS permission onboarding (NOT STARTED).
+- [ ] OS keychain credential storage (NOT STARTED).
 
-Acceptance: user can configure a supported model, chat, inspect memory and manage permissions in the desktop app.
+Acceptance: user can configure a supported model, chat, inspect memory and manage permissions in the desktop app. The terminal interface satisfies the configuration and chat part of this acceptance criterion.
 
 ## M2 — Native Computer Use (IN PROGRESS)
 - [x] Native screen capture on Linux X11 (VERIFIED).
@@ -53,7 +56,8 @@ Acceptance: defined multi-step workflows complete with audit trail, cancellation
 Acceptance: mobile operates independently for supported features and securely delegates to a reachable paired desktop.
 
 ## M5 — Hardening and distribution (IN PROGRESS)
-- [x] Self-contained BUDDY CLI with version/help/doctor/demo/models/run and tests (VERIFIED LOCALLY).
+- [x] Self-contained BUDDY CLI with version/help/doctor/demo/models/providers/auth/run and tests (VERIFIED LOCALLY).
+- [x] Interactive terminal interface with provider, model and credential management, covered by a pseudo-terminal test (VERIFIED LOCALLY).
 - [x] Debian amd64 package with metadata, man page, completion, copyright, and no maintainer scripts (VERIFIED LOCALLY).
 - [x] Signed APT repository generator with `InRelease`, `Release.gpg`, isolated APT install test, and tamper rejection (VERIFIED LOCALLY WITH EPHEMERAL KEY).
 - [x] Product site generated from release metadata with install/update/uninstall/compatibility/troubleshooting content (VERIFIED AND DEPLOYED).

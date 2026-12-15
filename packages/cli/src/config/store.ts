@@ -1,0 +1,213 @@
+import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { authPath, configPath } from "./paths.js";
+
+/** A configuration or credential file that exists but cannot be used as written. */
+export class ConfigError extends Error {
+  override readonly name = "ConfigError";
+}
+
+/** A user-defined provider endpoint. */
+export interface CustomProvider {
+  label?: string;
+  baseUrl: string;
+}
+
+/** Non-secret settings. This file never contains a credential. */
+export interface BuddyConfig {
+  version: 1;
+  /** Identifier of the active provider. */
+  provider?: string;
+  /** Model identifier of the active model, without a provider prefix. */
+  model?: string;
+  /** User-defined or overridden provider endpoints, keyed by provider id. */
+  providers?: Record<string, CustomProvider>;
+}
+
+/** One saved provider credential. */
+export interface StoredAccount {
+  providerId: string;
+  label: string;
+  type: "api-key";
+  /** The secret itself. It is never printed and never leaves this store. */
+  key: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The credential store. Written with owner-only permissions. */
+export interface AuthStore {
+  version: 1;
+  accounts: Record<string, StoredAccount>;
+}
+
+const AUTH_FILE_MODE = 0o600;
+const CONFIG_FILE_MODE = 0o644;
+const CONFIG_DIR_MODE = 0o700;
+
+export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<BuddyConfig> {
+  const path = configPath(env);
+  const raw = await readOptional(path);
+  if (raw === undefined) return { version: 1 };
+  return validateConfig(parseJson(raw, path), path);
+}
+
+export async function writeConfig(config: BuddyConfig, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  await writeJsonFile(configPath(env), validateConfig(config, configPath(env)), CONFIG_FILE_MODE);
+}
+
+export async function readAuth(env: NodeJS.ProcessEnv = process.env): Promise<AuthStore> {
+  const path = authPath(env);
+  const raw = await readOptional(path);
+  if (raw === undefined) return { version: 1, accounts: {} };
+  return validateAuth(parseJson(raw, path), path);
+}
+
+export async function writeAuth(auth: AuthStore, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  await writeJsonFile(authPath(env), validateAuth(auth, authPath(env)), AUTH_FILE_MODE);
+}
+
+/** Saves or replaces the credential for one provider. */
+export async function saveAccount(
+  account: StoredAccount,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<AuthStore> {
+  const auth = await readAuth(env);
+  auth.accounts[account.providerId] = account;
+  await writeAuth(auth, env);
+  return auth;
+}
+
+/** Removes the credential for one provider. Returns false when there was none. */
+export async function removeAccount(providerId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const auth = await readAuth(env);
+  if (!(providerId in auth.accounts)) return false;
+  delete auth.accounts[providerId];
+  await writeAuth(auth, env);
+  return true;
+}
+
+/** Removes the credential file when no credential is stored any more. */
+export async function clearAuth(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  try {
+    await unlink(authPath(env));
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw new ConfigError(`Could not remove the credential file: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
+/** Permission bits of the credential file, or undefined when it does not exist. */
+export async function authFileMode(env: NodeJS.ProcessEnv = process.env): Promise<number | undefined> {
+  try {
+    const info = await stat(authPath(env));
+    return info.mode & 0o777;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readOptional(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (isNotFound(error)) return undefined;
+    throw new ConfigError(`Could not read '${path}': ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ENOENT";
+}
+
+function parseJson(raw: string, path: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch (error) {
+    throw new ConfigError(
+      `'${path}' is not valid JSON: ${error instanceof Error ? error.message : String(error)}. `
+      + "Fix or remove the file, then run BUDDY again.",
+    );
+  }
+}
+
+function validateConfig(value: unknown, path: string): BuddyConfig {
+  if (!isRecord(value)) throw new ConfigError(`'${path}' must contain a JSON object.`);
+  const version = value.version ?? 1;
+  if (version !== 1) throw new ConfigError(`'${path}' has an unsupported version '${String(version)}'.`);
+
+  const config: BuddyConfig = { version: 1 };
+  if (value.provider !== undefined) {
+    if (typeof value.provider !== "string" || value.provider.trim().length === 0) {
+      throw new ConfigError(`'${path}' has an invalid 'provider' value.`);
+    }
+    config.provider = value.provider.trim();
+  }
+  if (value.model !== undefined) {
+    if (typeof value.model !== "string" || value.model.trim().length === 0) {
+      throw new ConfigError(`'${path}' has an invalid 'model' value.`);
+    }
+    config.model = value.model.trim();
+  }
+  if (value.providers !== undefined) {
+    if (!isRecord(value.providers)) throw new ConfigError(`'${path}' has an invalid 'providers' value.`);
+    const providers: Record<string, CustomProvider> = {};
+    for (const [id, entry] of Object.entries(value.providers)) {
+      if (!isRecord(entry)) throw new ConfigError(`'${path}' has an invalid provider entry '${id}'.`);
+      if (typeof entry.baseUrl !== "string" || entry.baseUrl.trim().length === 0) {
+        throw new ConfigError(`'${path}' provider '${id}' has no baseUrl.`);
+      }
+      const provider: CustomProvider = { baseUrl: entry.baseUrl.trim() };
+      if (entry.label !== undefined) {
+        if (typeof entry.label !== "string") throw new ConfigError(`'${path}' provider '${id}' has an invalid label.`);
+        provider.label = entry.label;
+      }
+      providers[id] = provider;
+    }
+    config.providers = providers;
+  }
+  return config;
+}
+
+function validateAuth(value: unknown, path: string): AuthStore {
+  if (!isRecord(value)) throw new ConfigError(`'${path}' must contain a JSON object.`);
+  const version = value.version ?? 1;
+  if (version !== 1) throw new ConfigError(`'${path}' has an unsupported version '${String(version)}'.`);
+  if (!isRecord(value.accounts)) throw new ConfigError(`'${path}' has no 'accounts' object.`);
+
+  const accounts: Record<string, StoredAccount> = {};
+  for (const [id, entry] of Object.entries(value.accounts)) {
+    if (!isRecord(entry)) throw new ConfigError(`'${path}' has an invalid account entry '${id}'.`);
+    if (typeof entry.key !== "string" || entry.key.length === 0) {
+      throw new ConfigError(`'${path}' account '${id}' has no key.`);
+    }
+    if (entry.type !== undefined && entry.type !== "api-key") {
+      throw new ConfigError(`'${path}' account '${id}' has an unsupported type.`);
+    }
+    accounts[id] = {
+      providerId: typeof entry.providerId === "string" && entry.providerId.length > 0 ? entry.providerId : id,
+      label: typeof entry.label === "string" && entry.label.length > 0 ? entry.label : id,
+      type: "api-key",
+      key: entry.key,
+      createdAt: typeof entry.createdAt === "string" ? entry.createdAt : "",
+      updatedAt: typeof entry.updatedAt === "string" ? entry.updatedAt : "",
+    };
+  }
+  return { version: 1, accounts };
+}
+
+async function writeJsonFile(path: string, value: unknown, mode: number): Promise<void> {
+  const directory = dirname(path);
+  await mkdir(directory, { recursive: true, mode: CONFIG_DIR_MODE });
+  await chmod(directory, CONFIG_DIR_MODE);
+
+  const temporary = `${path}.${process.pid}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode });
+  await chmod(temporary, mode);
+  await rename(temporary, path);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

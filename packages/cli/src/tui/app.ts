@@ -1,0 +1,242 @@
+import type { AgentRunEvent } from "@buddy/core";
+import { readConfig, readAuth, writeConfig, writeAuth, clearAuth } from "../config/store.js";
+import { resolveProviderDefinition } from "../config/active.js";
+import { resolveCredential } from "../config/credentials.js";
+import { createStyler, detectColorDepth, detectTheme, terminalWidth, truncate, visibleWidth } from "./ansi.js";
+import { handleCommand, type CommandContext, type TerminalIo } from "./commands.js";
+import { applyEditorKey, commitHistory, createEditorState, type EditorState } from "./editor.js";
+import { KeyReader, type RawInput } from "./keys.js";
+import { createTerminalIo } from "./io.js";
+import { runAgentTurn } from "./session.js";
+import { activeProvider, createTuiState, type TuiState } from "./state.js";
+
+export interface TuiOptions {
+  input: RawInput;
+  output: NodeJS.WriteStream;
+  env: NodeJS.ProcessEnv;
+  version: string;
+}
+
+const SYSTEM_PROMPT = "You are BUDDY, a personal AI agent running on the user's own machine. Be concise and concrete.";
+
+/**
+ * Runs the interactive terminal interface.
+ *
+ * On a terminal the user gets line editing, arrow-key pickers and hidden key
+ * entry. Without a terminal the same commands are read from standard input so
+ * the flow stays scriptable and testable.
+ */
+export async function runTui(options: TuiOptions): Promise<number> {
+  const { input, output, env } = options;
+  const io = createTerminalIo(env, input, output);
+  const { styler, interactive } = io;
+
+  let state: TuiState;
+  try {
+    state = createTuiState(await readConfig(env), await readAuth(env));
+  } catch (error) {
+    output.write(`${styler.danger(error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+
+  const persist = async (): Promise<void> => {
+    await writeConfig(state.config, env);
+    if (Object.keys(state.auth.accounts).length > 0) await writeAuth(state.auth, env);
+    else await clearAuth(env);
+  };
+
+  const context: CommandContext = { state, io, env, persist };
+  printBanner(context, options.version);
+
+  if (!interactive) return runScripted(context);
+
+  const reader = io.keys;
+  if (!reader) return runScripted(context);
+  const restoreRaw = enterRawMode(input);
+  try {
+    for (;;) {
+      renderPrompt(io, state.editor);
+      const key = await reader.next();
+      const result = applyEditorKey(state.editor, key);
+      state.editor = result.state;
+
+      if (result.action === "exit") break;
+      if (result.action === "clear-screen") {
+        output.write("\u001b[2J\u001b[H");
+        continue;
+      }
+      if (result.action !== "submit") continue;
+
+      const line = state.editor.buffer;
+      state.editor = commitHistory({ ...state.editor, buffer: "", cursor: 0 }, line);
+      output.write("\n");
+
+      if (line.trim().length === 0) continue;
+      if (line.trim().startsWith("/")) {
+        const outcome = await handleCommand(line, context);
+        if (outcome === "exit") break;
+        continue;
+      }
+      await runTurn(context, line, reader);
+    }
+  } finally {
+    reader.close();
+    restoreRaw();
+    output.write("\n");
+  }
+  return 0;
+}
+/** The non-interactive path: one command per line of standard input. */
+async function runScripted(context: CommandContext): Promise<number> {
+  for (;;) {
+    const line = await context.io.lines.next();
+    if (line === undefined) return 0;
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    if (trimmed.startsWith("/")) {
+      const outcome = await handleCommand(trimmed, context);
+      if (outcome === "exit") return 0;
+      continue;
+    }
+    await runTurn(context, trimmed, undefined);
+  }
+}
+
+async function runTurn(context: CommandContext, prompt: string, reader: KeyReader | undefined): Promise<void> {
+  const { io, state, env } = context;
+  const provider = activeProvider(state);
+  if (!provider) {
+    io.output.write(`${io.styler.danger("No provider is selected. Run /connect first.")}\n`);
+    return;
+  }
+  if (provider.baseUrl.length === 0) {
+    io.output.write(`${io.styler.danger(`No endpoint is configured for ${provider.id}. Run /connect first.`)}\n`);
+    return;
+  }
+  if (!state.model) {
+    io.output.write(`${io.styler.danger("No model is selected. Run /models first.")}\n`);
+    return;
+  }
+
+  const credential = resolveCredential(provider, state.auth, env);
+  if (provider.requiresKey && credential.source === "none") {
+    io.output.write(`${io.styler.danger(`No credential for ${provider.id}. Run /connect first.`)}\n`);
+    return;
+  }
+
+  const controller = new AbortController();
+  const stopCancel = reader?.onCancel(() => {
+    io.output.write(`\n${io.styler.muted("Interrupted.")}\n`);
+    controller.abort(new Error("Interrupted by user."));
+  });
+
+  const messages = [
+    ...(state.messages.length === 0 ? [{ role: "system" as const, content: SYSTEM_PROMPT }] : []),
+    ...state.messages,
+    { role: "user" as const, content: prompt },
+  ];
+
+  let atLineStart = true;
+  const ensureLineStart = (): void => {
+    if (!atLineStart) {
+      io.output.write("\n");
+      atLineStart = true;
+    }
+  };
+
+  const onEvent = (event: AgentRunEvent): void => {
+    if (event.type === "text-delta") {
+      io.output.write(event.text);
+      atLineStart = event.text.endsWith("\n");
+      return;
+    }
+    if (event.type === "tool-call") {
+      ensureLineStart();
+      io.output.write(
+        `${io.styler.muted(`  ⚙ ${event.name}`)} ${io.styler.muted(truncate(JSON.stringify(event.arguments), 72))}\n`,
+      );
+      atLineStart = true;
+      return;
+    }
+    if (event.type === "tool-result") {
+      ensureLineStart();
+      io.output.write(`${io.styler.muted(`  → ${truncate(event.content, 72)}`)}\n`);
+      atLineStart = true;
+      return;
+    }
+    if (event.type === "final") {
+      ensureLineStart();
+      const usage = event.usage;
+      const tokens = usage
+        ? ` · ${usage.inputTokens ?? 0} in / ${usage.outputTokens ?? 0} out`
+        : "";
+      io.output.write(`${io.styler.muted(`${provider.id}/${state.model} · ${event.steps} step${event.steps === 1 ? "" : "s"}${tokens}`)}\n`);
+      atLineStart = true;
+    }
+  };
+
+  try {
+    const result = await runAgentTurn({
+      provider,
+      ...(credential.key === undefined ? {} : { apiKey: credential.key }),
+      model: state.model,
+      messages,
+      signal: controller.signal,
+      onEvent,
+    });
+    state.messages = result.messages;
+  } catch (error) {
+    ensureLineStart();
+    if (controller.signal.aborted) {
+      io.output.write(`${io.styler.muted("Turn cancelled.")}\n`);
+      return;
+    }
+    const detail = error instanceof Error ? error.message : String(error);
+    io.output.write(`${io.styler.danger(detail)}\n`);
+  } finally {
+    stopCancel?.();
+    ensureLineStart();
+  }
+}
+
+function printBanner(context: CommandContext, version: string): void {
+  const { io, state } = context;
+  const provider = state.providerId ? resolveProviderDefinition(state.config, state.providerId) : undefined;
+  const credential = provider ? resolveCredential(provider, state.auth, context.env) : undefined;
+  const keyLine = provider
+    ? credential?.source === "account"
+      ? `key saved (sha256:${credential.fingerprint ?? ""})`
+      : credential?.source === "environment"
+        ? `key from ${credential.envName ?? "environment"}`
+        : "no key"
+    : "no provider";
+
+  io.output.write(`${io.styler.forest(io.styler.bold("BUDDY"))} ${io.styler.muted(version)} · personal AI agent\n`);
+  io.output.write(
+    `${io.styler.muted("provider")} ${io.styler.accent(provider?.id ?? "none")} `
+    + `${io.styler.muted("· model")} ${io.styler.accent(state.model ?? "none")} `
+    + `${io.styler.muted("·")} ${io.styler.muted(keyLine)}\n`,
+  );
+  io.output.write(`${io.styler.muted("/help for commands · ctrl+c to exit")}\n`);
+}
+
+function renderPrompt(io: TerminalIo, editor: EditorState): void {
+  const prompt = `${io.styler.accent("›")} `;
+  const line = `${prompt}${editor.buffer}`;
+  const width = terminalWidth(io.output);
+  const visible = visibleWidth(line);
+  const overflow = visible > width;
+  const rendered = overflow ? `${prompt}${truncate(editor.buffer, Math.max(0, width - 2))}` : line;
+  io.output.write(`\r\u001b[2K${rendered}`);
+  const offset = editor.buffer.length - editor.cursor;
+  if (offset > 0 && !overflow) io.output.write(`\u001b[${offset}D`);
+}
+
+function enterRawMode(input: RawInput): () => void {
+  const setRawMode = input.setRawMode?.bind(input);
+  if (!setRawMode) return () => undefined;
+  setRawMode(true);
+  return () => {
+    setRawMode(false);
+  };
+}
