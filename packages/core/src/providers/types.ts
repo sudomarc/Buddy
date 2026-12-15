@@ -23,9 +23,15 @@ export interface ToolCall {
   arguments: Record<string, unknown>;
 }
 
+/** Content part of a message - can be text or an image. */
+export type MessageContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+
 export interface ChatMessage {
   role: ChatRole;
-  content: string;
+  content: string | MessageContentPart[];
   name?: string;
   toolCallId?: string;
   toolCalls?: ToolCall[];

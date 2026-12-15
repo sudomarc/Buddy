@@ -386,5 +386,24 @@ function toWireMessage(message: ChatMessage): Record<string, unknown> {
       })),
     };
   }
+
+  // Handle multi-part content (text + images)
+  if (Array.isArray(message.content)) {
+    const contentParts = message.content.map((part) => {
+      if (part.type === "text") {
+        return { type: "text", text: part.text };
+      }
+      if (part.type === "image_url") {
+        return { type: "image_url", image_url: { url: part.image_url.url, detail: part.image_url.detail || "auto" } };
+      }
+      if (part.type === "image") {
+        // Convert base64 image to data URL for OpenAI-compatible API
+        return { type: "image_url", image_url: { url: `data:${part.source.media_type};base64,${part.source.data}` } };
+      }
+      throw new TypeError(`Unknown content part type: ${(part as any).type}`);
+    });
+    return { role: message.role, content: contentParts };
+  }
+
   return { role: message.role, content: message.content };
 }

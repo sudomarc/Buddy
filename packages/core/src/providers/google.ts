@@ -91,7 +91,25 @@ function toGoogleContent(message: ChatMessage): GoogleContent {
   if (message.role === "assistant" && message.toolCalls?.length) {
     const parts: GoogleContent["parts"] = [];
     if (message.content) {
-      parts.push({ text: message.content });
+      if (typeof message.content === "string") {
+        parts.push({ text: message.content });
+      } else {
+        for (const part of message.content) {
+          if (part.type === "text") {
+            parts.push({ text: part.text });
+          } else if (part.type === "image" || part.type === "image_url") {
+            const url = part.type === "image"
+              ? `data:${part.source.media_type};base64,${part.source.data}`
+              : part.image_url.url;
+            parts.push({
+              inline_data: {
+                mime_type: part.type === "image" ? part.source.media_type : "image/jpeg",
+                data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+              },
+            });
+          }
+        }
+      }
     }
     for (const call of message.toolCalls) {
       parts.push({
@@ -103,8 +121,35 @@ function toGoogleContent(message: ChatMessage): GoogleContent {
     }
     return { role: "model", parts };
   }
+
+  if (Array.isArray(message.content)) {
+    const parts: GoogleContent["parts"] = [];
+    for (const part of message.content) {
+      if (part.type === "text") {
+        parts.push({ text: part.text });
+      } else if (part.type === "image" || part.type === "image_url") {
+        const url = part.type === "image"
+          ? `data:${part.source.media_type};base64,${part.source.data}`
+          : part.image_url.url;
+        parts.push({
+          inline_data: {
+            mime_type: part.type === "image" ? part.source.media_type : "image/jpeg",
+            data: part.type === "image" ? part.source.data : extractBase64FromDataUrl(part.image_url.url),
+          },
+        });
+      }
+    }
+    const role = message.role === "system" ? "user" : message.role === "assistant" ? "model" : message.role;
+    return { role, parts };
+  }
   const role = message.role === "system" ? "user" : message.role === "assistant" ? "model" : message.role;
   return { role, parts: [{ text: message.content }] };
+}
+
+function extractBase64FromDataUrl(dataUrl: string): string {
+  const match = dataUrl.match(/^data:[^;]+;base64,(.+)$/);
+  if (!match) throw new Error("Invalid data URL format");
+  return match[1];
 }
 
 function fromGoogleResponse(response: GoogleResponse): ProviderResponse {

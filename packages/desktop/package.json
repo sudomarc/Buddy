@@ -1,0 +1,32 @@
+{
+  "name": "@buddy/desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "BUDDY Desktop Application",
+  "type": "module",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc --build --pretty false",
+    "dev": "npm run build && electron .",
+    "start": "electron .",
+    "test": "npm run build && node --test dist/tests/*.test.mjs",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@buddy/core": "file:../core",
+    "@buddy/cli": "file:../cli",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "electron": "^32.0.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  }
+}

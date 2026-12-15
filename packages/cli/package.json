@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The BUDDY command-line interface.",
-  "main": "./dist/main.js",
+  "main": "./dist/index.js",
   "bin": {
     "buddy": "./dist/main.js"
   },
