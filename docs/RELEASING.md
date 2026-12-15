@@ -28,8 +28,8 @@ static product site.
 | Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
 | Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
 
-The site and the signed APT repository are live. `buddy 0.1.1` is published:
-`apt-cache policy buddy` returns candidate `0.1.1` from
+The site and the signed APT repository are live. `buddy 0.1.3` is published:
+`apt-cache policy buddy` returns candidate `0.1.3` from
 `https://sudomarc.github.io/Buddy/apt stable/main amd64`, and the `.deb` fetched
 through APT matches the SHA-256 published on the site and on the GitHub release.
 A local build without `APT_ENABLED=1` still renders the APT-disabled page, which is
@@ -176,8 +176,8 @@ rejects tampered metadata.
 Pushing a tag that matches the canonical version starts `.github/workflows/release.yml`:
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.3
+git push origin v0.1.3
 ```
 
 The workflow:
@@ -208,8 +208,8 @@ release permissions. They never use `pull_request_target`.
 When no repository is published, users can install the exact release file:
 
 ```bash
-sha256sum buddy_0.1.1_amd64.deb
-sudo apt install ./buddy_0.1.1_amd64.deb
+sha256sum buddy_0.1.3_amd64.deb
+sudo apt install ./buddy_0.1.3_amd64.deb
 buddy --version
 ```
 
@@ -234,11 +234,11 @@ The release key was validated locally end to end (import → sign → verify aga
 the published public key only), and `v0.1.1` was published and re-checked afterwards.
 Verified after publishing:
 
-- the site is live and renders the 0.1.1 release with the APT instructions;
+- the site is live and renders the 0.1.3 release with the APT instructions;
 - `InRelease` and `Release.gpg` verify against the published public key over HTTPS;
-- a clean APT client with only the scoped keyring resolves candidate `0.1.1` and downloads the package;
+- a clean APT client with only the scoped keyring resolves candidate `0.1.3` and downloads the package;
 - the `.deb` fetched through APT and the `.deb` attached to the GitHub release both match the published checksums;
-- install → upgrade → purge was executed in an isolated `fakeroot` dpkg root from 0.1.0 to 0.1.1 inside the release workflow.
+- install → upgrade → purge was executed in an isolated `fakeroot` dpkg root from 0.1.1 to 0.1.3 inside the release workflow.
 
 Still not verified here:
 

@@ -68,3 +68,16 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 - [ ] Cross-platform test matrix.
 - [ ] Installer, signing and update strategy for the desktop app.
 - [ ] Performance, accessibility and reliability testing.
+
+
+## GitHub execution tracking
+
+Detailed implementation acceptance criteria live in the linked GitHub issues:
+- M0: [#3 credential vault](https://github.com/sudomarc/Buddy/issues/3), [#2 durable memory](https://github.com/sudomarc/Buddy/issues/2), [#19 provider adapters/capabilities](https://github.com/sudomarc/Buddy/issues/19).
+- M1: [#4 desktop application](https://github.com/sudomarc/Buddy/issues/4).
+- M2: [#5 vision-enabled computer-use loop](https://github.com/sudomarc/Buddy/issues/5), [#16 additional native desktop hosts](https://github.com/sudomarc/Buddy/issues/16).
+- M3: [#14 browser/filesystem tools](https://github.com/sudomarc/Buddy/issues/14), [#15 autonomous task orchestration and verification](https://github.com/sudomarc/Buddy/issues/15).
+- M4: [#17 mobile companion](https://github.com/sudomarc/Buddy/issues/17).
+- M5: [#18 release hardening and platform verification](https://github.com/sudomarc/Buddy/issues/18).
+
+Keep the roadmap status aligned with issue checklists and test evidence. An unchecked item must remain visible until implemented and verified; skipped tests, mocked hosts and interface-only work do not count as completion.
