@@ -73,6 +73,9 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
         }
         const requestedPath = typeof arguments_.path === "string" ? arguments_.path : ".";
         const target = await resolveAllowedPath(requestedPath, allowedRoots);
+        if (isSensitivePath(target.path)) {
+          throw new Error("Access to credential, private-key, and secret configuration paths is blocked.");
+        }
 
         if ((name === "fs_list" || name === "fs_search") && arguments_.recursive === true) {
           throw new Error("Recursive filesystem traversal is not enabled in the CLI tool set.");
