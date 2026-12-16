@@ -9,6 +9,7 @@ import {
 } from "@buddy/core";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { createTools } from "../tools.js";
+import type { ComputerMode } from "../computer/mode.js";
 
 export interface AgentTurnInput {
   provider: ProviderDefinition;
@@ -22,6 +23,8 @@ export interface AgentTurnInput {
   /** Enable filesystem tools only from the interactive TUI. */
   enableFilesystem?: boolean;
   computerController?: ComputerController;
+  /** Permission mode for computer tools. Defaults to "demande" when omitted. */
+  computerMode?: ComputerMode;
 }
 
 export interface AgentTurnResult {
@@ -48,7 +51,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     && modelCapabilities.includes("tool-calling");
   const { tools, policy } = createTools({
     enableFilesystem: input.enableFilesystem === true,
-    ...(computerEnabled ? { computerController: input.computerController } : {}),
+    ...(computerEnabled ? { computerController: input.computerController, computerMode: input.computerMode } : {}),
   });
   const runtime = new AgentRuntime(provider, tools, policy, 8);
   return runtime.run({

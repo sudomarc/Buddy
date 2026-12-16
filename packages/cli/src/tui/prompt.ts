@@ -94,7 +94,10 @@ export async function promptToolApproval(
     return false;
   }
 
-  const rendered = JSON.stringify(arguments_, null, 2);
+  const shown = toolName === "computer_type_text"
+    ? { text: "[hidden: " + String(typeof arguments_.text === "string" ? arguments_.text.length : 0) + " characters]" }
+    : arguments_;
+  const rendered = JSON.stringify(shown, null, 2);
   if (rendered.length > 4096) {
     options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\n"));
     return false;
