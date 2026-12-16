@@ -78,7 +78,7 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
 - The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
 - Screenshot-to-model transport is implemented in the guarded CLI work branch for validated PNG images; live native X11/provider verification and broader platform coverage remain outstanding.
-- The CLI exposes only `get_time`; desktop-control tools and persistent memory are not wired into it.
+- The CLI currently exposes `get_time`, approved read-only filesystem tools in the interactive TUI, and guarded native X11 computer tools only when the selected model is explicitly configured for vision and tool-calling. Browser automation, file writes/deletes, desktop-app integration and complete durable memory remain unimplemented or incomplete.
 - The packaged CLI supports Linux amd64 only. arm64 build support exists in the builder but is not built or tested by the release workflow.
 - Production signing key, public APT repository (`stable/main` amd64), and GitHub Pages deployment are configured and verified live for v0.1.3.
 - Clean install/upgrade/remove has not been executed in disposable Debian/Ubuntu containers; local verification uses extraction plus `dpkg`/APT simulation and an isolated APT client.
