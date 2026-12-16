@@ -8,7 +8,6 @@ export * from "./providers/types.js";
 export * from "./security/policy.js";
 export * from "./vault/index.js";
 export * from "./tools/types.js";
-export * from "./tools/browser/index.js";
 export * from "./tools/filesystem/index.js";
 export * from "./agent/planning/index.js";
 export {
