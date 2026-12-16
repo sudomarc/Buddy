@@ -112,7 +112,11 @@ export class AgentRuntime {
           steps: step,
           ...(response.usage ? { usage: response.usage } : {}),
         });
-        return { message: response.message, messages, steps: step };
+        return {
+          message: response.message,
+          messages: redactRetainedScreenshotImages(messages),
+          steps: step,
+        };
       }
 
       for (const call of calls) {
@@ -186,6 +190,22 @@ export class AgentRuntime {
   }
 }
 
+function redactRetainedScreenshotImages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => {
+    if (message.role !== "user" || !Array.isArray(message.content)) return message;
+    if (!message.content.some((part) => part.type === "image")) return message;
+    const text = message.content
+      .filter((part) => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
+    return {
+      ...message,
+      content: [text, "[Desktop screenshot omitted from retained conversation history."]]
+        .filter(Boolean)
+        .join("\n"),
+    };
+  });
+}
 type ComputerScreenCapturePayload = {
   id: string;
   width: number;
