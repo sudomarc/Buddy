@@ -79,7 +79,7 @@ export function summarizeToolResult(name: string, content: string): string[] {
   try {
     value = JSON.parse(content) as unknown;
   } catch {
-    const plain = content.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ");
+    const plain = content.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u001f\u007f]/g, " ");
     return [plain.length > 180 ? plain.slice(0, 179) + "…" : plain || "Tool completed."];
   }
 
