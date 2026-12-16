@@ -28,19 +28,19 @@ static product site.
 | Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
 | Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
 
-The site and the signed APT repository are live. `buddy 0.1.3` is published:
-`apt-cache policy buddy` returns candidate `0.1.3` from
-`https://sudomarc.github.io/Buddy/apt stable/main amd64`, and the `.deb` fetched
-through APT matches the SHA-256 published on the site and on the GitHub release.
-A local build without `APT_ENABLED=1` still renders the APT-disabled page, which is
-only a validation artifact and is never deployed.
+The product site and signed APT repository are live. The latest GitHub release
+verified on 2026-12-16 is `v0.6.1`; it includes the amd64 Debian package and
+`SHA256SUMS`. Check the published APT index before making claims about the current
+candidate version. A local build without `APT_ENABLED=1` renders the APT-disabled
+page, which is only a validation artifact and is never deployed.
 
 ## Versioning
 
-The root `package.json` version is canonical. `packages/core`, `packages/cli`, and
-`packages/computer-x11` must carry the same version; the build rejects drift. Tags
-must be `v<version>` and the release workflow runs
-`node scripts/check-release-tag.mjs` before building.
+The root `package.json` version is canonical. Every package manifest under
+`packages/*` and its corresponding entry in `package-lock.json` must carry the
+same version. The build rejects workspace-manifest drift. Tags must be
+`v<version>`; the release workflow runs `node scripts/check-release-tag.mjs`
+before building.
 
 SemVer prereleases are converted to Debian versions by
 `scripts/lib/version.mjs`. Only the first hyphen becomes `~` and later prerelease
@@ -173,24 +173,46 @@ rejects tampered metadata.
 
 ## Publishing
 
-Pushing a tag that matches the canonical version starts `.github/workflows/release.yml`:
+### Normal release: merge a version bump into main
 
-```bash
-git tag v0.1.3
-git push origin v0.1.3
-```
+The normal release path is a version-bump pull request. Do not create the tag by
+hand for an ordinary release.
 
-The workflow:
+1. Update the root `package.json`, all eight `packages/*/package.json` manifests,
+   and the matching root/workspace versions in `package-lock.json`.
+2. Open a PR targeting `main`. PR CI validates typecheck, tests, the Debian
+   package, package metadata, isolated install/upgrade/purge, signed APT generation,
+   and the product site. PR jobs do not have release signing secrets or deployment
+   permissions.
+3. When the version-bump PR is merged, `.github/workflows/release.yml` compares
+   the canonical version with the previous main commit. If it changed, it checks
+   workspace consistency, creates an annotated `v<version>` tag at the merge
+   commit, and continues the release in that same workflow run.
+4. The release job builds and verifies the `.deb`, imports the protected signing
+   key, generates and validates the signed APT repository, renders the site,
+   validates the repository with an isolated APT client, deploys GitHub Pages, and
+   creates or updates the GitHub release with the package and checksums.
 
-1. checks out the tag and validates the version;
-2. builds and verifies the `.deb`;
-3. imports the protected release key and builds the signed repository;
-4. renders the site from the same artifacts and verifies every local link;
-5. validates the repository with an isolated APT root;
-6. deploys `site/` to GitHub Pages;
-7. creates or updates the GitHub release with the `.deb` and checksums.
+The tag is created using the workflow's `GITHUB_TOKEN`. GitHub does not start a
+second push-triggered workflow for that token-created tag; the current workflow
+run explicitly checks out the new tag and performs the publish job itself. If the
+canonical version did not change, the main-branch release workflow exits without
+publishing.
 
-Before the first tag:
+### Manual recovery or rebuild
+
+The release workflow also supports both of these paths:
+
+- Push an annotated `v<version>` tag that matches the canonical version. The tag
+  must point to the intended release commit.
+- Use **Actions → Release → Run workflow** with the existing tag as the `tag`
+  input to rebuild and republish an already tagged version.
+
+A pre-existing tag is never moved or overwritten. When a main-branch version bump
+finds that its tag already exists, the workflow continues only if that tag resolves
+to the exact same commit; otherwise it fails closed.
+
+Before the first release:
 
 1. Enable Pages for the repository with **Source: GitHub Actions**.
 2. Create the `github-pages` environment and add the three signing secrets to it.
