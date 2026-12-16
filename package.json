@@ -34,5 +34,9 @@
   "engines": {
     "node": ">=22",
     "npm": ">=10"
+  },
+  "dependencies": {
+    "@types/cron": "^2.0.1",
+    "cron": "^4.4.2"
   }
 }
