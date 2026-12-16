@@ -17,6 +17,8 @@ export interface AgentTurnInput {
   signal?: AbortSignal;
   onEvent?: (event: AgentRunEvent) => void;
   onToolApproval?: (request: ToolApprovalRequest) => Promise<boolean>;
+  /** Enable filesystem tools only from the interactive TUI. */
+  enableFilesystem?: boolean;
 }
 
 export interface AgentTurnResult {
