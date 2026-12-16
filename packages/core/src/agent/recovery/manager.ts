@@ -10,6 +10,7 @@ import type {
   OperationStore,
   OperationType,
 } from "./types.js";
+import type { ComputerController, ComputerWindow } from "../../computer/index.js";
 
 /** In-memory implementation of OperationStore. */
 export class InMemoryOperationStore implements OperationStore {
@@ -64,6 +65,7 @@ export class RecoveryManager extends EventEmitter {
   private config: Required<RecoveryConfig>;
   private cleanupTimer?: NodeJS.Timeout;
   private running = false;
+  private computerController?: ComputerController;
 
   constructor(config: PartialRecoveryConfig = {}, store?: OperationStore) {
     super();
@@ -76,6 +78,26 @@ export class RecoveryManager extends EventEmitter {
       defaultTimeoutMs: config.defaultTimeoutMs ?? 5 * 60 * 1000, // 5 minutes
       autoRecoverOnStartup: config.autoRecoverOnStartup ?? true,
     };
+  }
+
+  /** Set the computer controller for window validation. */
+  setComputerController(controller: ComputerController): void {
+    this.computerController = controller;
+  }
+
+  /** Validate if a window exists. */
+  async validateWindow(windowId: string): Promise<boolean> {
+    if (!this.computerController) {
+      // If no computer controller, assume window exists
+      return true;
+    }
+    try {
+      const windows = await this.computerController.listWindows({} as any);
+      return windows.some((w: ComputerWindow) => w.id === windowId);
+    } catch {
+      // If error, assume window might exist
+      return true;
+    }
   }
 
   /** Start the recovery manager. */
@@ -205,6 +227,28 @@ export class RecoveryManager extends EventEmitter {
 
     if (operation.retryCount >= operation.maxRetries) {
       return { success: false, operationId, error: "Max retries exceeded" };
+    }
+
+    // Check for stale window if operation has windowId in metadata
+    if (operation.metadata?.windowId) {
+      const windowExists = await this.validateWindow(operation.metadata.windowId as string);
+      if (!windowExists) {
+        await this.updateOperation(operationId, {
+          status: "failed",
+          error: `Window ${operation.metadata.windowId} no longer exists`
+        });
+        this.emitEvent({
+          type: "failed",
+          operationId,
+          timestamp: new Date().toISOString(),
+          data: { error: `Stale window detected: ${operation.metadata.windowId}` },
+        });
+        return {
+          success: false,
+          operationId,
+          error: `Window no longer exists: ${operation.metadata.windowId}`
+        };
+      }
     }
 
     // Try to resume from latest checkpoint
