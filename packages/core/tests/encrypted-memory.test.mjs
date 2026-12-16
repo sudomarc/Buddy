@@ -305,7 +305,7 @@ test("legacy version-1 records with a shared IV remain readable", async () => {
     const legacy = {
       version: 1,
       records: {
-        [`${userId}\\u0000${id}`]: {
+        [`${userId}\u0000${id}`]: {
           id,
           userId,
           content: encryptedContent.ciphertext,
