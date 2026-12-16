@@ -8,6 +8,29 @@ import type {
   VaultOptions,
 } from "./types.js";
 
+type ParsedSecretToolItem = { label: string; attributes: Record<string, string> };
+
+/** Parse libsecret search output; secrets are deliberately ignored. */
+function parseSecretToolSearchOutput(output: string): ParsedSecretToolItem[] {
+  const items: ParsedSecretToolItem[] = [];
+  let current: ParsedSecretToolItem | undefined;
+  for (const line of output.split(/\r?\n/)) {
+    if (/^\[[^\r\n]*\]$/.test(line.trim())) {
+      if (current) items.push(current);
+      current = { label: "", attributes: {} };
+      continue;
+    }
+    if (!current) continue;
+    const label = line.match(/^label\s*=\s*(.*)$/);
+    if (label) { current.label = label[1] ?? ""; continue; }
+    const attribute = line.match(/^attribute\.([^=]+?)\s*=\s*(.*)$/);
+    if (attribute) current.attributes[(attribute[1] ?? "").trim()] = (attribute[2] ?? "").trim();
+    // The "secret = ..." line is intentionally never copied to parsed metadata.
+  }
+  if (current) items.push(current);
+  return items;
+}
+
 /** Linux Secret Service implementation using libsecret via `secret-tool` or D-Bus. */
 export class SecretServiceVault implements CredentialVault {
   private readonly appName: string;
@@ -133,27 +156,16 @@ export class SecretServiceVault implements CredentialVault {
         ["search", "--all", "application", this.appName],
         { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
       );
-
-      const lines = output.toString("utf8").trim().split("\n").filter(Boolean);
-      const results: Array<{ id: string; label: string }> = [];
-
-      for (const line of lines) {
-        // Format: /org/freedesktop/secrets/collection/... <label> application=<app> provider=<id>
-        const providerMatch = line.match(/provider=([^\s]+)/);
-        if (providerMatch) {
-          const id = providerMatch[1] ?? "";
-          let label: string = id;
-          const labelMatch = line.match(/^\S+\s+(.+?)\s+application=/);
-          if (labelMatch && labelMatch[1] && typeof labelMatch[1] === "string") {
-            label = labelMatch[1].replace(this.labelPrefix, "");
-          }
-          results.push({ id, label });
-        }
-      }
+      const results = parseSecretToolSearchOutput(output.toString("utf8"))
+        .filter((item) => item.attributes.application === this.appName && item.attributes.provider)
+        .map((item) => ({
+          id: item.attributes.provider!,
+          label: item.label.startsWith(this.labelPrefix) ? item.label.slice(this.labelPrefix.length) : item.label,
+        }));
       return { ok: true, value: results };
     } catch (err) {
       const error = err as { status?: number };
-      if (error.status === 1) return { ok: true, value: [] }; // no results
+      if (error.status === 1) return { ok: true, value: [] };
       return this.handleError(err, "Failed to list credentials");
     }
   }
@@ -171,6 +183,7 @@ export class SecretServiceVault implements CredentialVault {
       ["label", credential.label],
       ["created", credential.createdAt],
       ["updated", credential.updatedAt],
+      ["metadata", JSON.stringify(credential.metadata ?? {})],
     ];
   }
 
@@ -188,17 +201,21 @@ export class SecretServiceVault implements CredentialVault {
         ["search", "--all", "application", this.appName, "provider", id],
         { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
       );
-
-      const line = output.toString("utf8").trim().split("\n")[0];
-      if (!line) return null;
-
-      const labelMatch = line.match(/^\S+\s+(.+?)\s+application=/);
-      const label = labelMatch && labelMatch[1] ? labelMatch[1].replace(this.labelPrefix, "") : id;
-
+      const item = parseSecretToolSearchOutput(output.toString("utf8"))
+        .find((entry) => entry.attributes.application === this.appName && entry.attributes.provider === id);
+      if (!item) return null;
+      let metadata: Record<string, string> | undefined;
+      try {
+        const parsed = JSON.parse(item.attributes.metadata ?? "{}") as unknown;
+        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+          metadata = Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+        }
+      } catch { /* Older items may not have metadata. */ }
       return {
-        label,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        label: item.label.startsWith(this.labelPrefix) ? item.label.slice(this.labelPrefix.length) : item.label,
+        ...(metadata ? { metadata } : {}),
+        createdAt: item.attributes.created ?? new Date().toISOString(),
+        updatedAt: item.attributes.updated ?? new Date().toISOString(),
       };
     } catch {
       return null;
