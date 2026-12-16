@@ -1,16 +1,13 @@
 import { resolveProviderDefinition, listProviders } from "./config/active.js";
 import type { ProviderDefinition } from "./config/catalog.js";
 import { fingerprint, resolveCredential } from "./config/credentials.js";
-import { readAuth, readConfig, removeAccount, saveAccount, writeConfig } from "./config/store.js";
+import { readConfig, writeConfig } from "./config/store.js";
+import { emptyAuthStore, loadVaultAuth, openCredentialVault } from "./config/vault.js";
 import { UsageError } from "./args.js";
 import { writeOut } from "./output.js";
 import { selectOne, type PickerItem } from "./tui/picker.js";
 import { promptText, readSecret } from "./tui/prompt.js";
 import { createTerminalIo, withRawMode } from "./tui/io.js";
-import { createCredentialVaultService, CredentialVaultService } from "@buddy/core";
-import { FileVaultConfig } from "@buddy/core";
-import { authPath } from "./config/paths.js";
-import { mkdir } from "node:fs/promises";
 
 export interface AuthLoginOptions {
   providerId?: string;
@@ -21,22 +18,13 @@ export interface AuthLoginOptions {
   env: NodeJS.ProcessEnv;
 }
 
-export interface AuthListOptions {
-  json: boolean;
-  env: NodeJS.ProcessEnv;
-}
+export interface AuthListOptions { json: boolean; env: NodeJS.ProcessEnv; }
+export interface AuthLogoutOptions { providerId?: string; json: boolean; env: NodeJS.ProcessEnv; }
 
-export interface AuthLogoutOptions {
-  providerId?: string;
-  json: boolean;
-  env: NodeJS.ProcessEnv;
-}
-
-/** `buddy auth login` — store a provider credential. */
+/** `buddy auth login` — save a provider key in the verified OS credential vault. */
 export async function runAuthLogin(options: AuthLoginOptions): Promise<number> {
   const config = await readConfig(options.env);
   const io = createTerminalIo(options.env);
-
   const provider = options.providerId
     ? await resolveLoginProvider(options, config, io)
     : await pickProvider(config, io);
@@ -49,178 +37,108 @@ export async function runAuthLogin(options: AuthLoginOptions): Promise<number> {
       : undefined;
   if (key === undefined) {
     if (!options.keyFromStdin && !io.interactive) {
-      throw new UsageError(
-        "Entering an API key needs an interactive terminal. Use --key-stdin to read the key from standard input.",
-      );
+      throw new UsageError("Entering an API key needs an interactive terminal. Use --key-stdin to read the key from standard input.");
     }
     writeOut("No credential was stored.");
     return 1;
   }
-  if (key.length === 0) {
-    writeOut("The key was empty; nothing was stored.");
-    return 1;
-  }
+  if (key.length === 0) { writeOut("The key was empty; nothing was stored."); return 1; }
 
-  const now = new Date().toISOString();
-
-  // Initialize credential vault service
-  const vaultConfig: FileVaultConfig = {
-    authPath: authPath(options.env),
-    dirMode: 0o700,
-    fileMode: 0o600,
-  };
-  const vaultService = await createCredentialVaultService({
-    appName: "buddy",
-    fileVaultConfig: vaultConfig,
-  });
-
+  const vault = await openCredentialVault(options.env);
   try {
-    await vaultService.storeCredential({
+    const loaded = await loadVaultAuth(vault, options.env);
+    if (loaded.warning) writeOut(loaded.warning);
+    const now = new Date().toISOString();
+    const previous = loaded.auth.accounts[provider.id];
+    await vault.storeCredential({
       id: provider.id,
       label: provider.label,
       secret: key,
       metadata: { provider: provider.id },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: previous?.createdAt ?? now,
+      updatedAt: now,
     });
-
-    if (options.json) {
-      writeOut(JSON.stringify({
-        provider: provider.id,
-        label: provider.label,
-        type: "api-key",
-        fingerprint: fingerprint(key),
-        savedAt: now,
-      }, null, 2));
-      return 0;
+    const saved = await vault.getCredential(provider.id);
+    if (!saved || saved.secret !== key) {
+      throw new Error("The OS keyring did not return the credential unchanged; no plaintext fallback was used.");
     }
 
-    writeOut(`Saved credential for ${provider.label} (sha256:${fingerprint(key)}).`);
-    writeOut("The key is stored securely in the system keychain and is never printed again.");
+    const result = { provider: provider.id, label: provider.label, type: "api-key", fingerprint: fingerprint(key), savedAt: now };
+    if (options.json) writeOut(JSON.stringify(result, null, 2));
+    else {
+      writeOut(`Saved credential for ${provider.label} in the OS keyring (sha256:${fingerprint(key)}).`);
+      writeOut("The API key is not stored in auth.json or printed again.");
+    }
     return 0;
   } finally {
-    await vaultService.close();
+    await vault.close();
   }
 }
 
-/** `buddy auth list` — show the stored credentials without their secrets. */
+/** `buddy auth list` — list OS-keyring and environment credentials without exposing secrets. */
 export async function runAuthList(options: AuthListOptions): Promise<number> {
   const config = await readConfig(options.env);
-  const auth = await readAuth(options.env);
-
-  // Initialize credential vault service
-  const vaultConfig: FileVaultConfig = {
-    authPath: authPath(options.env),
-    dirMode: 0o700,
-    fileMode: 0o600,
-  };
-  const vaultService = await createCredentialVaultService({
-    appName: "buddy",
-    fileVaultConfig: vaultConfig,
-  });
-
+  const vault = await openCredentialVault(options.env);
   try {
-    // Get credentials from vault
-    const vaultCredentials = await vaultService.listCredentials();
-    const accounts = vaultCredentials.map((cred) => ({
-      provider: cred.id,
-      label: cred.label,
+    const loaded = await loadVaultAuth(vault, options.env);
+    if (loaded.warning) writeOut(loaded.warning);
+    const accounts = Object.values(loaded.auth.accounts).map((account) => ({
+      provider: account.providerId,
+      label: account.label,
       type: "api-key",
       source: "vault" as const,
-      fingerprint: fingerprint(cred.id + cred.label), // Generate fingerprint from available data
-      savedAt: new Date().toISOString(),
+      fingerprint: fingerprint(account.key),
+      savedAt: account.updatedAt,
     }));
-
-    const authStore = await readAuth(options.env);
+    const empty = emptyAuthStore();
     const environment = listProviders(config)
-      .filter((provider) => !(provider.id in authStore.accounts))
+      .filter((provider) => !(provider.id in loaded.auth.accounts))
       .flatMap((provider) => {
-        const credential = resolveCredential(provider, authStore, options.env);
+        const credential = resolveCredential(provider, empty, options.env);
         return credential.source === "environment" && credential.envName
-          ? [{
-              provider: provider.id,
-              label: provider.label,
-              type: "api-key",
-              source: "environment" as const,
-              env: credential.envName,
-              fingerprint: credential.fingerprint ?? "",
-              savedAt: "",
-            }]
+          ? [{ provider: provider.id, label: provider.label, type: "api-key", source: "environment" as const, env: credential.envName, fingerprint: credential.fingerprint ?? "", savedAt: "" }]
           : [];
       });
 
-    if (options.json) {
-      writeOut(JSON.stringify({ accounts, environment }, null, 2));
-      return 0;
-    }
-
+    if (options.json) { writeOut(JSON.stringify({ accounts, environment }, null, 2)); return 0; }
     if (accounts.length === 0 && environment.length === 0) {
-      writeOut("No credentials are stored. Run 'buddy auth login' to add one.");
+      writeOut("No credentials are stored in the OS keyring or environment.");
       return 0;
     }
-
     for (const account of accounts) {
-      writeOut(`${account.provider}\t${account.label}\tvault\tsha256:${account.fingerprint}\t${account.savedAt.slice(0, 10)}`);
+      writeOut(`${account.provider}\t${account.label}\tos-keyring\tsha256:${account.fingerprint}\t${account.savedAt.slice(0, 10)}`);
     }
     for (const account of environment) {
       writeOut(`${account.provider}\t${account.label}\tenvironment (${account.env})\tsha256:${account.fingerprint}`);
     }
     return 0;
   } finally {
-    await vaultService.close();
+    await vault.close();
   }
 }
 
-/** `buddy auth logout` — remove a stored credential. */
+/** `buddy auth logout` — remove a stored key from the OS credential vault. */
 export async function runAuthLogout(options: AuthLogoutOptions): Promise<number> {
-  const vaultConfig: FileVaultConfig = {
-    authPath: authPath(options.env),
-    dirMode: 0o700,
-    fileMode: 0o600,
-  };
-  const vaultService = await createCredentialVaultService({
-    appName: "buddy",
-    fileVaultConfig: vaultConfig,
-  });
-
+  const vault = await openCredentialVault(options.env);
   try {
-    const auth = await readAuth(options.env);
-    const stored = Object.keys(auth.accounts);
-
+    const loaded = await loadVaultAuth(vault, options.env);
+    if (loaded.warning) writeOut(loaded.warning);
+    const stored = await vault.listCredentials();
     let providerId = options.providerId;
     if (!providerId) {
-      if (stored.length === 0) {
-        writeOut("No credentials are stored.");
-        return 0;
-      }
+      if (stored.length === 0) { writeOut("No credentials are stored in the OS keyring."); return 0; }
       const io = createTerminalIo(options.env);
-      const items: PickerItem[] = stored.map((id) => ({
-        value: id,
-        label: auth.accounts[id]?.label ?? id,
-        detail: `sha256:${fingerprint(auth.accounts[id]?.key ?? "")}`,
-      }));
+      const items: PickerItem[] = stored.map((entry) => ({ value: entry.id, label: entry.label }));
       providerId = await selectOne("Remove a stored credential", items, io);
       if (!providerId) return 0;
     }
-
-    // Remove from vault
-    const vaultRemoved = await vaultService.deleteCredential(providerId);
-
-    // Also remove from legacy auth.json for backward compatibility
-    const removed = await removeAccount(providerId, options.env);
-
-    if (!vaultRemoved && !removed) {
-      writeOut(`No stored credential for '${providerId}'.`);
-      return 1;
-    }
-    if (options.json) {
-      writeOut(JSON.stringify({ removed: providerId }, null, 2));
-      return 0;
-    }
-    writeOut(`Removed the stored credential for ${providerId}.`);
+    const removed = await vault.deleteCredential(providerId);
+    if (!removed) { writeOut(`No OS-keyring credential for ${providerId}.`); return 1; }
+    if (options.json) writeOut(JSON.stringify({ removed: providerId }, null, 2));
+    else writeOut(`Removed the OS-keyring credential for ${providerId}.`);
     return 0;
   } finally {
-    await vaultService.close();
+    await vault.close();
   }
 }
 
@@ -229,15 +147,11 @@ async function pickProvider(
   io: ReturnType<typeof createTerminalIo>,
 ): Promise<ProviderDefinition | undefined> {
   const providers = listProviders(config);
-  const items: PickerItem[] = providers.map((provider) => ({
-    value: provider.id,
-    label: provider.label,
-    detail: provider.baseUrl || provider.note,
-  }));
+  const items: PickerItem[] = providers.map((provider) => ({ value: provider.id, label: provider.label, detail: provider.baseUrl || provider.note }));
   const chosen = await selectOne("Connect a provider", items, io);
   if (!chosen) return undefined;
   const provider = resolveProviderDefinition(config, chosen);
-  if (!provider) throw new UsageError(`Unknown provider '${chosen}'.`);
+  if (!provider) throw new UsageError(`Unknown provider ${chosen}.`);
   return provider;
 }
 
@@ -249,23 +163,17 @@ async function resolveLoginProvider(
   const provider = resolveProviderDefinition(config, options.providerId ?? "");
   if (!provider) {
     const known = listProviders(config).map((entry) => entry.id).join(", ");
-    throw new UsageError(`Unknown provider '${options.providerId}'. Known providers: ${known}.`);
+    throw new UsageError(`Unknown provider ${options.providerId}. Known providers: ${known}.`);
   }
   if (options.baseUrl) {
-    config.providers = {
-      ...(config.providers ?? {}),
-      [provider.id]: { baseUrl: options.baseUrl },
-    };
+    config.providers = { ...(config.providers ?? {}), [provider.id]: { ...(config.providers?.[provider.id] ?? {}), baseUrl: options.baseUrl } };
     await writeConfig(config, options.env);
     return resolveProviderDefinition(config, provider.id) ?? provider;
   }
   if (provider.baseUrl.length === 0) {
     const baseUrl = await withRawMode(io.input, () => promptText("Base URL (https://host/v1):", io));
     if (!baseUrl) return undefined;
-    config.providers = {
-      ...(config.providers ?? {}),
-      [provider.id]: { baseUrl },
-    };
+    config.providers = { ...(config.providers ?? {}), [provider.id]: { ...(config.providers?.[provider.id] ?? {}), baseUrl } };
     await writeConfig(config, options.env);
     return resolveProviderDefinition(config, provider.id) ?? provider;
   }
@@ -274,9 +182,7 @@ async function resolveLoginProvider(
 
 async function readKeyFromStdin(): Promise<string | undefined> {
   const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
+  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   const value = Buffer.concat(chunks).toString("utf8").trim();
   return value.length === 0 ? undefined : value;
 }
