@@ -96,7 +96,7 @@ export function summarizeToolResult(name: string, content: string): string[] {
     const folders = entries.filter((entry) => entry.isDirectory === true).length;
     const files = entries.length - folders;
     const lines = [
-      entries.length + " entries · " + folders + " folders · " + files + " files",
+      entries.length + " entries · " + folders + (folders === 1 ? " folder" : " folders") + " · " + files + (files === 1 ? " file" : " files"),
     ];
     for (const entry of entries.slice(0, 8)) {
       const nameValue = typeof entry.name === "string" ? entry.name : "unnamed entry";
