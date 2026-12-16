@@ -57,7 +57,8 @@ export class TerminalConfirmationUI implements ConfirmationUI {
     if (this.policy.autoDenyActions.includes(context.actionType)) {
       return { confirmed: false, reason: "Action denied by confirmation policy.", timestamp, userId: "system" };
     }
-    if (this.policy.autoApproveActions.includes(context.actionType) || !this.requiresConfirmation(context)) {
+    if (this.policy.autoApproveActions.includes(context.actionType)
+      || (context.confirmationRequired !== true && !this.requiresConfirmation(context))) {
       return { confirmed: true, timestamp, userId: "system" };
     }
 
@@ -177,8 +178,9 @@ ${options.confirmLabel} / ${options.cancelLabel}: `;
 /** GUI-based confirmation UI (for desktop app). */
 export class GUIConfirmationUI implements ConfirmationUI {
   private pendingConfirmations = new Map<string, {
-    resolve: (result: any) => void;
+    resolve: (result: ConfirmationResult) => void;
     reject: (error: Error) => void;
+    timeout: NodeJS.Timeout;
   }>();
 
   constructor(private getMainWindow?: () => import("electron").BrowserWindow | null) {}
@@ -205,15 +207,13 @@ export class GUIConfirmationUI implements ConfirmationUI {
 
     // Wait for response from renderer
     return new Promise((resolve, reject) => {
-      this.pendingConfirmations.set(requestId, { resolve, reject });
-
-      // Timeout after 60 seconds
-      setTimeout(() => {
-        if (this.pendingConfirmations.has(requestId)) {
-          this.pendingConfirmations.delete(requestId);
-          reject(new Error("Confirmation request timed out"));
-        }
+      const timeout = setTimeout(() => {
+        const pending = this.pendingConfirmations.get(requestId);
+        if (!pending) return;
+        this.pendingConfirmations.delete(requestId);
+        reject(new Error("Confirmation request timed out"));
       }, 60000);
+      this.pendingConfirmations.set(requestId, { resolve, reject, timeout });
     });
   }
 
@@ -222,6 +222,7 @@ export class GUIConfirmationUI implements ConfirmationUI {
     const pending = this.pendingConfirmations.get(requestId);
     if (pending) {
       this.pendingConfirmations.delete(requestId);
+      clearTimeout(pending.timeout);
       pending.resolve({ confirmed, reason, timestamp: new Date().toISOString(), userId: "user" });
     }
   }

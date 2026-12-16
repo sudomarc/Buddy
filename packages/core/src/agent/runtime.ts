@@ -1,10 +1,10 @@
+import { createHash } from "node:crypto";
 import type { ChatMessage, ChatProvider, ModelCapability, ProviderRequest } from "../providers/types.js";
 import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
-import { RecoveryManager, createRecoveryManager, InMemoryOperationStore } from "./recovery/index.js";
+import { RecoveryManager, createRecoveryManager } from "./recovery/index.js";
 import type { ConfirmationUI, ConfirmationContext, ConfirmationRiskLevel } from "./confirmation/index.js";
-import { TaskScheduler, createTaskScheduler } from "./scheduler/index.js";
 
 /** Progress events emitted while an agent run is in flight. */
 export type AgentRunEvent =
@@ -19,6 +19,8 @@ export interface ToolApprovalRequest {
   arguments: Record<string, unknown>;
   risk: ToolRisk;
   reason: string;
+  /** Non-sensitive input metadata for the computer action journal. */
+  audit?: { textLength?: number; textSha256?: string; keyCount?: number };
 }
 
 export interface AgentRunOptions {
@@ -58,7 +60,6 @@ export class ToolApprovalDeniedError extends Error {
 export class AgentRuntime {
   private readonly recoveryManager: RecoveryManager;
   private readonly confirmationUI?: ConfirmationUI;
-  private readonly scheduler: TaskScheduler;
 
   constructor(
     private readonly provider: ChatProvider,
@@ -67,14 +68,12 @@ export class AgentRuntime {
     private readonly maxSteps = 8,
     recoveryManager?: RecoveryManager,
     confirmationUI?: ConfirmationUI,
-    scheduler?: TaskScheduler,
   ) {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 32) {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
     this.recoveryManager = recoveryManager ?? createRecoveryManager({});
     this.confirmationUI = confirmationUI;
-    this.scheduler = scheduler ?? createTaskScheduler({ persistTasks: false });
   }
 
   /** Get the recovery manager for external access. */
@@ -85,49 +84,6 @@ export class AgentRuntime {
   /** Get the confirmation UI for external access. */
   getConfirmationUI(): ConfirmationUI | undefined {
     return this.confirmationUI;
-  }
-
-  /** Get the task scheduler for external access. */
-  getScheduler(): TaskScheduler {
-    return this.scheduler;
-  }
-
-  /**
-   * Schedule a plan for execution.
-   * @param plan The plan to execute
-   * @param recurrence The recurrence pattern for the scheduled task
-   * @returns The created scheduled task
-   */
-  async schedulePlan(
-    plan: { name: string; description: string; steps: Array<{ tool: string; arguments: Record<string, unknown> }> },
-    recurrence: import("./scheduler/index.js").RecurrencePattern
-  ): Promise<import("./scheduler/index.js").ScheduledTask> {
-    // Create a tool that executes the plan
-    const planExecutionTool = "plan_execution";
-
-    // Serialize the plan steps
-    const planData = {
-      name: plan.name,
-      description: plan.description,
-      steps: plan.steps,
-    };
-
-    // Create the scheduled task
-    const task = await this.scheduler.createTask({
-      name: `Plan: ${plan.name}`,
-      description: plan.description || `Execute plan: ${plan.name}`,
-      tool: planExecutionTool,
-      arguments: { plan: planData },
-      recurrence,
-      priority: "normal",
-      status: "pending",
-      enabled: true,
-      maxFailures: 3,
-      tags: ["plan"],
-      metadata: { planName: plan.name },
-    });
-
-    return task;
   }
 
   async run(options: AgentRunOptions): Promise<AgentRunResult> {
@@ -211,6 +167,7 @@ export class AgentRuntime {
           if (!decision.allowed && !decision.requiresConfirmation) {
             throw new Error("Tool '" + call.name + "' is not permitted: " + decision.reason);
           }
+          let captureTimestampForAction: number | undefined;
           if (computerActions.has(call.name)) {
             if (!options.modelCapabilities?.includes("vision") || !options.modelCapabilities.includes("tool-calling")) {
               throw new Error("Computer control requires explicitly configured vision and tool-calling capabilities.");
@@ -219,7 +176,9 @@ export class AgentRuntime {
               || Date.now() - latestCaptureAt > 30_000 || Date.now() < latestCaptureAt) {
               throw new Error("Computer action denied: capture a fresh screenshot in a previous model step first.");
             }
-            // One fresh screenshot authorizes at most one computer action.
+            // Consume this observation for this action, but retain its timestamp locally
+            // so that waiting for approval cannot extend the screenshot freshness window.
+            captureTimestampForAction = latestCaptureAt;
             latestCaptureStep = undefined;
             latestCaptureAt = undefined;
           }
@@ -234,11 +193,13 @@ export class AgentRuntime {
 
             let approved: boolean;
             if (options.onToolApproval) {
+              const audit = computerInputAuditMetadata(call.name, argumentsForExecution);
               approved = await options.onToolApproval({
                 toolName: call.name,
                 arguments: structuredClone(safeArguments),
                 risk: tool.risk,
                 reason: decision.reason,
+                ...(audit ? { audit } : {}),
               });
             } else if (this.confirmationUI) {
               const result = await this.confirmationUI.requestConfirmation(confirmationContext);
@@ -252,6 +213,11 @@ export class AgentRuntime {
             if (options.signal?.aborted) throw options.signal.reason ?? new Error("Agent run aborted.");
           } else if (!decision.allowed) {
             throw new Error(`Tool '${call.name}' is not permitted: ${decision.reason}`);
+          }
+
+          if (captureTimestampForAction !== undefined
+            && (Date.now() < captureTimestampForAction || Date.now() - captureTimestampForAction > 30_000)) {
+            throw new Error("Computer action denied: screenshot expired while awaiting approval.");
           }
 
           // Start recovery tracking for this tool execution
@@ -330,6 +296,26 @@ export class AgentRuntime {
 }
 
 /**
+ * Derive journal-safe metadata before redacting computer input for approval.
+ * Plaintext and key names never leave the runtime through this descriptor.
+ */
+function computerInputAuditMetadata(
+  toolName: string,
+  args: Record<string, unknown>,
+): { textLength?: number; textSha256?: string; keyCount?: number } | undefined {
+  if (toolName === "computer_type_text" && typeof args.text === "string") {
+    return {
+      textLength: args.text.length,
+      textSha256: createHash("sha256").update(args.text).digest("hex").slice(0, 12),
+    };
+  }
+  if (toolName === "computer_press_keys" && Array.isArray(args.keys)) {
+    return { keyCount: args.keys.length };
+  }
+  return undefined;
+}
+
+/**
  * Remove user-entered computer input before exposing it to UI metadata or
  * persisting it for recovery. Computer actions are not replayable.
  */
@@ -402,7 +388,8 @@ function buildConfirmationContext(
 
   return {
     actionType,
-    description: reason || `Execute ${toolName}`,
+    description: `${toolName}: ${reason || `Execute ${toolName}`}`,
+    confirmationRequired: true,
     riskLevel,
     resources,
     metadata: { toolName, arguments: arguments_ },

@@ -21,6 +21,8 @@ export interface ConfirmationContext {
   actionType: ConfirmationActionType;
   /** Human-readable description of the action. */
   description: string;
+  /** True when the executable permission policy explicitly requires approval. */
+  confirmationRequired?: boolean;
   /** Risk level of the action. */
   riskLevel: ConfirmationRiskLevel;
   /** Affected resources (files, URLs, etc.). */

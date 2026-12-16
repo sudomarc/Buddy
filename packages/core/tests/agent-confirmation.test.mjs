@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AgentRuntime, PermissionPolicy, ToolRegistry, TerminalConfirmationUI } from '../dist/index.js';
+import { AgentRuntime, PermissionPolicy, ToolRegistry, TerminalConfirmationUI, GUIConfirmationUI } from '../dist/index.js';
 
 // Mock provider for testing
 function createMockProvider() {
@@ -230,4 +230,28 @@ test('TerminalConfirmationUI denies actions listed in autoDenyActions', async ()
     impactSeverity: 'low',
   });
   assert.equal(result.confirmed, false);
+});
+
+test('GUI confirmation requires a response for an explicit low-risk ask', async () => {
+  const sent = [];
+  const window = {
+    isDestroyed: () => false,
+    webContents: { send: (channel, payload) => sent.push({ channel, payload }) },
+  };
+  const ui = new GUIConfirmationUI(() => window);
+  const pending = ui.requestConfirmation({
+    actionType: 'custom',
+    description: 'routine tool requiring explicit approval',
+    riskLevel: 'low',
+    confirmationRequired: true,
+    resources: [],
+    reversible: true,
+    impactSeverity: 'low',
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].channel, 'confirmation:request');
+  ui.handleResponse(sent[0].payload.requestId, false, 'declined');
+  const result = await pending;
+  assert.equal(result.confirmed, false);
+  assert.equal(result.reason, 'declined');
 });
