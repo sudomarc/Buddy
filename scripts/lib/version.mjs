@@ -9,12 +9,38 @@ export async function readConsistentVersion(root) {
     throw new Error(`Root package version '${String(version)}' is not SemVer.`);
   }
 
-  const packages = ["core", "computer-x11", "cli"];
+  const packages = [
+    "cli",
+    "computer-macos",
+    "computer-wayland",
+    "computer-windows",
+    "computer-x11",
+    "core",
+    "desktop",
+    "mobile",
+  ];
+  const manifests = new Map();
   for (const name of packages) {
     const manifest = JSON.parse(await readFile(join(root, "packages", name, "package.json"), "utf8"));
     if (manifest.version !== version) {
       throw new Error(
         `Version drift: packages/${name}/package.json is ${String(manifest.version)} but the root is ${version}.`,
+      );
+    }
+    manifests.set(name, manifest);
+  }
+
+  const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+  if (lock.version !== version || lock.packages?.[""]?.version !== version) {
+    throw new Error(
+      `Version drift: package-lock.json root versions must both be ${version}.`,
+    );
+  }
+  for (const [name, manifest] of manifests) {
+    const entry = lock.packages?.[`packages/${name}`];
+    if (entry?.version !== version || entry.name !== manifest.name) {
+      throw new Error(
+        `Version drift: package-lock.json entry packages/${name} must match ${manifest.name}@${version}.`,
       );
     }
   }

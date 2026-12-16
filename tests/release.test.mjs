@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
 import { readConsistentVersion, toDebianVersion } from "../scripts/lib/version.mjs";
 import { renderSiteHtml } from "../scripts/lib/site.mjs";
 import { contrastRatio } from "../scripts/lib/contrast.mjs";
@@ -125,6 +126,57 @@ test("SemVer maps to an ordered Debian version", () => {
   if (dpkg.error === undefined) {
     assert.equal(dpkg.status, 0, "dpkg must order 0.2.0~dev before 0.2.0");
     assert.equal(spawnSync("dpkg", ["--compare-versions", "0.2.0~dev", "gt", "0.1.9"]).status, 0);
+  }
+});
+
+test("release version validation checks every workspace and npm lockfile entry", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "buddy-release-version-"));
+  const names = [
+    "cli",
+    "computer-macos",
+    "computer-wayland",
+    "computer-windows",
+    "computer-x11",
+    "core",
+    "desktop",
+    "mobile",
+  ];
+  const version = "0.6.2";
+  const lockPackages = {
+    "": { name: "buddy", version },
+  };
+
+  try {
+    await writeFile(join(fixture, "package.json"), JSON.stringify({ name: "buddy", version }));
+    await mkdir(join(fixture, "packages"), { recursive: true });
+    for (const name of names) {
+      const manifest = { name: `@buddy/${name}`, version };
+      await mkdir(join(fixture, "packages", name), { recursive: true });
+      await writeFile(
+        join(fixture, "packages", name, "package.json"),
+        JSON.stringify(manifest),
+      );
+      lockPackages[`packages/${name}`] = manifest;
+    }
+    const lock = { name: "buddy", version, lockfileVersion: 3, packages: lockPackages };
+    const lockPath = join(fixture, "package-lock.json");
+    await writeFile(lockPath, JSON.stringify(lock));
+
+    assert.equal(await readConsistentVersion(fixture), version);
+
+    const mismatchedWorkspace = join(fixture, "packages", "computer-wayland", "package.json");
+    await writeFile(
+      mismatchedWorkspace,
+      JSON.stringify({ name: "@buddy/computer-wayland", version: "0.6.1" }),
+    );
+    await assert.rejects(readConsistentVersion(fixture), /packages\/computer-wayland\/package\.json/);
+
+    await writeFile(mismatchedWorkspace, JSON.stringify({ name: "@buddy/computer-wayland", version }));
+    lock.packages["packages/mobile"].version = "0.6.1";
+    await writeFile(lockPath, JSON.stringify(lock));
+    await assert.rejects(readConsistentVersion(fixture), /package-lock\.json entry packages\/mobile/);
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
   }
 });
 
