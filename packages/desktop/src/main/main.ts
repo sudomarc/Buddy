@@ -8,7 +8,8 @@ import {
   ProviderDefinition, ProviderProtocol,
   createTools,
 } from "@buddy/cli";
-import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService, type AuthStore } from "@buddy/core";
+import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService } from "@buddy/core";
+import type { AuthStore } from "@buddy/cli";
 import { EncryptedMemoryStore, FileVaultConfig } from "@buddy/core";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
