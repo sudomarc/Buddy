@@ -328,6 +328,12 @@ test("legacy version-1 records with a shared IV remain readable", async () => {
     assert.equal(record.content, "Legacy encrypted content");
     assert.equal(record.category, "fact");
     assert.equal(record.source, "legacy-source");
+
+    const upgradedFile = JSON.parse(await readFile(join(tempDir, "memory.json"), "utf8"));
+    const upgraded = Object.values(upgradedFile.records)[0];
+    const upgradedIvs = [upgraded.contentIv, upgraded.categoryIv, upgraded.sourceIv];
+    assert.ok(upgradedIvs.every((value) => typeof value === "string"));
+    assert.equal(new Set(upgradedIvs).size, 3, "legacy reads must migrate all field nonces");
   } finally {
     await cleanup();
   }
