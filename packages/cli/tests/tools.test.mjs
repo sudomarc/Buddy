@@ -13,7 +13,7 @@ test("CLI exposes scoped filesystem inspection tools and requires approval", asy
     await writeFile(join(root, "src", "service.ts"), "export const value = 42;");
     await writeFile(join(root, ".env"), "TOKEN=not-for-the-model");
 
-    const { tools, policy } = createTools({ allowedRoots: [root] });
+    const { tools, policy } = createTools({ allowedRoots: [root], enableFilesystem: true });
     for (const name of ["fs_read", "fs_list", "fs_stat", "fs_search"]) {
       assert.ok(tools.get(name), name + " is registered");
       assert.equal(policy.evaluate(name, "sensitive").requiresConfirmation, true);
@@ -52,7 +52,7 @@ test("CLI rejects paths and symlinks whose canonical targets escape the allowed 
     await writeFile(join(outside, "secret.txt"), "outside");
     await symlink(join(outside, "secret.txt"), join(root, "escape.txt"));
 
-    const { tools } = createTools({ allowedRoots: [root] });
+    const { tools } = createTools({ allowedRoots: [root], enableFilesystem: true });
     const read = tools.get("fs_read");
     await assert.rejects(
       read.execute({ path: join(outside, "secret.txt") }, { userId: "test" }),
@@ -72,7 +72,7 @@ test("CLI enforces configured read-size limits", async () => {
   const root = await mkdtemp(join(tmpdir(), "buddy-size-"));
   try {
     await writeFile(join(root, "large.txt"), "123456789");
-    const { tools } = createTools({ allowedRoots: [root], maxReadBytes: 8 });
+    const { tools } = createTools({ allowedRoots: [root], maxReadBytes: 8, enableFilesystem: true });
     await assert.rejects(
       tools.get("fs_read").execute({ path: "large.txt" }, { userId: "test" }),
       /read limit/i,
@@ -80,4 +80,10 @@ test("CLI enforces configured read-size limits", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("filesystem tools are not exposed to non-interactive or desktop compositions by default", () => {
+  const { tools } = createTools();
+  assert.equal(tools.get("fs_read"), undefined);
+  assert.equal(tools.get("fs_list"), undefined);
 });
