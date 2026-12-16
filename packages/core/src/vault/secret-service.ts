@@ -215,24 +215,24 @@ export class SecretServiceVault implements CredentialVault {
     const error = err as Error & { status?: number; stderr?: Buffer };
 
     if (error.status === 127) {
-      return this.error("unavailable", "secret-tool not found", error);
+      return this.error("unavailable", "secret-tool not found");
     }
     if (error.status === 126 || error.status === 125) {
-      return this.error("io_error", "secret-tool execution failed", error);
+      return this.error("io_error", "secret-tool execution failed");
     }
     if (error.message?.includes("No such file") || error.message?.includes("ENOENT")) {
-      return this.error("unavailable", "Secret Service not available", error);
+      return this.error("unavailable", "Secret Service not available");
     }
     if (error.message?.includes("permission") || error.message?.includes("access")) {
-      return this.error("access_denied", "Access denied to Secret Service", error);
+      return this.error("access_denied", "Access denied to Secret Service");
     }
     // Handle D-Bus connection errors (common in headless environments)
     if (error.message?.includes("D-Bus") || error.message?.includes("dbus") || error.message?.includes("session bus") || error.message?.includes("Could not connect")) {
-      return this.error("unavailable", "Secret Service not available (D-Bus connection failed)", error);
+      return this.error("unavailable", "Secret Service not available (D-Bus connection failed)");
     }
     // Handle GNOME Keyring specific errors
     if (error.message?.includes("keyring") || error.message?.includes("Keyring")) {
-      return this.error("unavailable", "Secret Service not available (Keyring not available)", error);
+      return this.error("unavailable", "Secret Service not available (Keyring not available)");
     }
 
     // Child-process errors can contain arguments, paths or service output.
