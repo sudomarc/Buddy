@@ -183,24 +183,54 @@ export class GUIConfirmationUI implements ConfirmationUI {
   private pendingConfirmations = new Map<string, {
     resolve: (result: any) => void;
     reject: (error: Error) => void;
-    timeout: NodeJS.Timeout;
   }>();
 
+  constructor(private getMainWindow?: () => import("electron").BrowserWindow | null) {}
+
   async requestConfirmation(context: any): Promise<any> {
-    // In a real implementation, this would show a modal dialog
-    // For now, we'll auto-approve low/medium risk and prompt for high/critical
+    // For low/medium risk, auto-approve
     if (context.riskLevel === "low" || context.riskLevel === "medium") {
       return { confirmed: true, timestamp: new Date().toISOString(), userId: "user" };
     }
 
-    // For high/critical risk, we'd show a modal dialog
-    // For now, auto-deny for safety
-    return {
-      confirmed: false,
-      reason: "GUI confirmation not implemented - auto-denied for safety",
-      timestamp: new Date().toISOString(),
-      userId: "user",
-    };
+    // For high/critical risk, send IPC request to renderer
+    const mainWindow = this.getMainWindow?.();
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return {
+        confirmed: false,
+        reason: "No active window for confirmation dialog",
+        timestamp: new Date().toISOString(),
+        userId: "user",
+      };
+    }
+
+    // Generate a unique ID for this confirmation request
+    const requestId = `confirm_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
+    // Send confirmation request to renderer
+    mainWindow.webContents.send("confirmation:request", { requestId, context });
+
+    // Wait for response from renderer
+    return new Promise((resolve, reject) => {
+      this.pendingConfirmations.set(requestId, { resolve, reject });
+
+      // Timeout after 60 seconds
+      setTimeout(() => {
+        if (this.pendingConfirmations.has(requestId)) {
+          this.pendingConfirmations.delete(requestId);
+          reject(new Error("Confirmation request timed out"));
+        }
+      }, 60000);
+    });
+  }
+
+  /** Handle confirmation response from renderer. */
+  handleResponse(requestId: string, confirmed: boolean, reason?: string): void {
+    const pending = this.pendingConfirmations.get(requestId);
+    if (pending) {
+      this.pendingConfirmations.delete(requestId);
+      pending.resolve({ confirmed, reason, timestamp: new Date().toISOString(), userId: "user" });
+    }
   }
 
   async requestCustomConfirmation(
