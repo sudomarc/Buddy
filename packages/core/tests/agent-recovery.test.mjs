@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AgentRuntime, InMemoryOperationStore, createRecoveryManager, RecoveryManager } from '../dist/index.js';
+import { FileOperationStore } from '../dist/index.js';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PermissionPolicy, ToolRegistry } from '../dist/index.js';
 
 // Mock provider for testing
@@ -271,4 +275,36 @@ test('RecoveryManager refuses to retry operations explicitly marked non-retryabl
   const result = await recoveryManager.retryOperation(operationId);
   assert.equal(result.success, false);
   assert.match(result.error, /not marked as retryable/i);
+});
+
+function persistedOperation(id) {
+  const now = new Date().toISOString();
+  return { id, type: 'tool_execution', description: 'Concurrent persistence regression test',
+    status: 'pending', startedAt: now, updatedAt: now, retryCount: 0, maxRetries: 3, retryable: true };
+}
+
+test('FileOperationStore serializes concurrent saves across independent instances', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'buddy-operation-store-'));
+  const path = join(dir, 'operations.json');
+  try {
+    const stores = Array.from({ length: 8 }, () => new FileOperationStore(path));
+    await Promise.all(stores.map((store, index) => store.save(persistedOperation('operation-' + index))));
+    const stored = await new FileOperationStore(path).query();
+    assert.deepEqual(stored.map((operation) => operation.id).sort(),
+      Array.from({ length: 8 }, (_, index) => 'operation-' + index).sort());
+    assert.equal(JSON.parse(await readFile(path, 'utf8')).length, 8);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('FileOperationStore concurrent reads return a complete snapshot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'buddy-operation-read-'));
+  const path = join(dir, 'operations.json');
+  try {
+    await writeFile(path, JSON.stringify([persistedOperation('seed-operation')]), 'utf8');
+    const store = new FileOperationStore(path);
+    const [loaded, queried] = await Promise.all([store.load('seed-operation'), store.query({ status: 'pending' })]);
+    assert.equal(loaded?.id, 'seed-operation');
+    assert.equal(queried.length, 1);
+    assert.equal(queried[0].id, 'seed-operation');
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
