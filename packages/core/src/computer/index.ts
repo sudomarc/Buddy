@@ -80,20 +80,25 @@ function emptyArguments(value: unknown, label: string): void {
 function schema(properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> {
   return { type: "object", properties, required, additionalProperties: false };
 }
-function tool(definition: ToolDefinition, execute: BuddyTool["execute"]): BuddyTool {
-  const risk: ToolRisk = "sensitive";
+function tool(definition: ToolDefinition, execute: BuddyTool["execute"], risk: ToolRisk): BuddyTool {
   return { definition, risk, execute };
 }
 
-/** Register computer-use tools. All are sensitive; the existing policy defaults to deny. */
-export function registerComputerTools(registry: ToolRegistry, controller: ComputerController): void {
+/** Register computer-use tools with caller-supplied risk classifications. */
+export function registerComputerTools(
+  registry: ToolRegistry,
+  controller: ComputerController,
+  riskOverrides: Readonly<Record<string, ToolRisk>> = {},
+): void {
+  const makeTool = (definition: ToolDefinition, execute: BuddyTool["execute"]): BuddyTool =>
+    tool(definition, execute, riskOverrides[definition.name] ?? "sensitive");
   const pointSchema = {
     type: "object",
     properties: { x: { type: "integer", minimum: 0, maximum: maxCoordinate }, y: { type: "integer", minimum: 0, maximum: maxCoordinate } },
     required: ["x", "y"], additionalProperties: false,
   };
   const tools: BuddyTool[] = [
-    tool({
+    makeTool({
       name: "computer_capture_screen",
       description: "Capture the visible desktop or a screen region. A vision-capable provider is required to interpret the image.",
       parameters: schema({ region: {
@@ -120,11 +125,11 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       if (x + width - 1 > maxCoordinate || y + height - 1 > maxCoordinate) throw new TypeError("region extends beyond the supported screen coordinate range.");
       return controller.captureScreen({ x, y, width, height }, context);
     }),
-    tool({
+    makeTool({
       name: "computer_move_pointer", description: "Move the mouse pointer to physical screen coordinates in pixels.",
       parameters: schema({ x: pointSchema.properties.x, y: pointSchema.properties.y }, ["x", "y"]),
     }, async (args, context) => controller.movePointer(parsePoint(args, "point"), context)),
-    tool({
+    makeTool({
       name: "computer_click_pointer", description: "Click at the current pointer location; clickCount can be 1 or 2.",
       parameters: schema({ button: { type: "string", enum: ["left", "middle", "right"] }, clickCount: { type: "integer", enum: [1, 2], default: 1 } }),
     }, async (args, context) => {
@@ -135,7 +140,7 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       if (clickCount !== 1 && clickCount !== 2) throw new TypeError("clickCount must be 1 or 2.");
       return controller.clickPointer(button, clickCount, context);
     }),
-    tool({
+    makeTool({
       name: "computer_drag_pointer", description: "Drag the pointer from one screen coordinate to another.",
       parameters: schema({ from: pointSchema, to: pointSchema, button: { type: "string", enum: ["left", "middle", "right"], default: "left" } }, ["from", "to"]),
     }, async (args, context) => {
@@ -143,7 +148,7 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       onlyKeys(input, ["from", "to", "button"], "drag_pointer arguments");
       return controller.dragPointer(parsePoint(input.from, "from"), parsePoint(input.to, "to"), parseButton(input.button ?? "left"), context);
     }),
-    tool({
+    makeTool({
       name: "computer_scroll_pointer", description: "Scroll the window under the pointer using horizontal and/or vertical deltas.",
       parameters: schema({ deltaX: { type: "number", minimum: -maxScrollDelta, maximum: maxScrollDelta, default: 0 }, deltaY: { type: "number", minimum: -maxScrollDelta, maximum: maxScrollDelta } }, ["deltaY"]),
     }, async (args, context) => {
@@ -156,7 +161,7 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       if (deltaX === 0 && deltaY === 0) throw new TypeError("At least one scroll delta must be non-zero.");
       return controller.scrollPointer(deltaX, deltaY, context);
     }),
-    tool({
+    makeTool({
       name: "computer_type_text", description: "Type literal text into the focused application (maximum 10000 characters).",
       parameters: schema({ text: { type: "string", minLength: 1, maxLength: maxTextLength } }, ["text"]),
     }, async (args, context) => {
@@ -165,7 +170,7 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       if (typeof input.text !== "string" || input.text.length < 1 || input.text.length > maxTextLength || input.text.includes("\u0000")) throw new TypeError("text must be a non-empty string of at most 10000 characters without NUL bytes.");
       return controller.typeText(input.text, context);
     }),
-    tool({
+    makeTool({
       name: "computer_press_keys", description: "Press a key or chord, e.g. [CTRL, L] or [ENTER]. Supports modifiers, letters, digits, navigation keys and F1-F24.",
       parameters: schema({ keys: { type: "array", minItems: 1, maxItems: maxChordLength, items: { type: "string" } } }, ["keys"]),
     }, async (args, context) => {
@@ -179,11 +184,11 @@ export function registerComputerTools(registry: ToolRegistry, controller: Comput
       if (new Set(keys).size !== keys.length) throw new TypeError("A key chord cannot contain duplicate keys.");
       return controller.pressKeys(keys, context);
     }),
-    tool({
+    makeTool({
       name: "computer_list_windows", description: "List windows visible to the current desktop session, including application, title and focus state.",
       parameters: schema({}),
     }, async (args, context) => { emptyArguments(args, "list_windows arguments"); return controller.listWindows(context); }),
-    tool({
+    makeTool({
       name: "computer_focus_window", description: "Bring a window identified by computer_list_windows to the foreground.",
       parameters: schema({ windowId: { type: "string", minLength: 1, maxLength: 128 } }, ["windowId"]),
     }, async (args, context) => {

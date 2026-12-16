@@ -2,10 +2,14 @@ import {
   AgentRuntime,
   type ChatMessage,
   type MessageContentPart,
+  createRecoveryManager,
+  createFileOperationStore,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
-import { writeOut } from "./output.js";
+import { writeOut, writeErr } from "./output.js";
 import { createTools } from "./tools.js";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 export interface RunPromptOptions {
   baseUrl?: string;
@@ -18,6 +22,12 @@ export interface RunPromptOptions {
   json: boolean;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+}
+
+function getCliDataDir(env: NodeJS.ProcessEnv = process.env): string {
+  const envDir = env.BUDDY_DATA_DIR;
+  if (envDir) return envDir;
+  return join(homedir(), ".buddy", "cli");
 }
 
 export async function runPrompt(options: RunPromptOptions): Promise<number> {
@@ -45,13 +55,26 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   }
   messages.push({ role: "user", content: options.prompt });
 
-  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps);
-  const result = await buddy.run({
-    userId: "local-cli",
-    model,
-    messages,
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  });
+  // Create recovery manager with file-based persistence for CLI
+  const dataDir = getCliDataDir(options.env ?? process.env);
+  const operationStore = createFileOperationStore(dataDir);
+  const recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
+
+  // Always stop the cleanup timer, including when provider requests or tool calls fail.
+  const result = await (async () => {
+    try {
+      await recoveryManager.start();
+      const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager);
+      return await buddy.run({
+        userId: "local-cli",
+        model,
+        messages,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+    } finally {
+      await recoveryManager.stop();
+    }
+  })();
 
   if (options.json) {
     writeOut(JSON.stringify({

@@ -1,4 +1,4 @@
-import { OpenAICompatibleProvider, type CredentialVaultService } from "@buddy/core";
+import { OpenAICompatibleProvider, type ComputerController, type CredentialVaultService } from "@buddy/core";
 import { resolveProviderDefinition, listProviders } from "../config/active.js";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { fingerprint, resolveCredential } from "../config/credentials.js";
@@ -7,6 +7,8 @@ import { KeyReader, LineReader, type RawInput } from "./keys.js";
 import { selectOne, type PickerItem } from "./picker.js";
 import { promptText, readSecret } from "./prompt.js";
 import type { TuiState } from "./state.js";
+import { COMPUTER_MODES, DEFAULT_COMPUTER_MODE, isComputerMode, type ComputerMode } from "../computer/mode.js";
+import type { ComputerInputAuditMetadata, GlobalStop } from "../computer/guard.js";
 
 export interface TerminalIo {
   input: RawInput;
@@ -28,6 +30,28 @@ export interface CommandContext {
   persist: () => Promise<void>;
   /** Native OS keyring; absent when no secure backend is available. */
   credentialVault?: CredentialVaultService;
+  /** Computer control handle; absent when no native desktop controller is available. */
+  computer?: ComputerSession;
+}
+
+/** Runtime handle shared by the agent loop and the /stop and /computer commands. */
+export interface ComputerSession {
+  mode: ComputerMode;
+  /** Guarded native controller passed to the agent; every action is checked and logged. */
+  controller: ComputerController;
+  /** Latched emergency stop: refuses and aborts computer actions until resumed. */
+  stop: GlobalStop;
+  /** Halts native work and latches the stop. */
+  halt(reason: string): void;
+  /** Clears the stop latch and re-enables native control. */
+  resume(): void;
+  /** Records a user approval decision for a computer tool call. Arguments are redacted. */
+  audit(entry: {
+    tool: string;
+    args: Record<string, unknown>;
+    decision: "approved" | "denied";
+    audit?: ComputerInputAuditMetadata;
+  }): Promise<void>;
 }
 
 export const COMMAND_HELP: Array<{ command: string; description: string }> = [
@@ -39,6 +63,9 @@ export const COMMAND_HELP: Array<{ command: string; description: string }> = [
   { command: "/key", description: "Show which credential is active (never the key itself)" },
   { command: "/session", description: "Show the session details" },
   { command: "/clear", description: "Clear the conversation" },
+  { command: "/computer [mode]", description: "Show or set computer control mode: libre, demande, observation" },
+  { command: "/stop", description: "Emergency stop: halt computer control and the running turn" },
+  { command: "/resume", description: "Re-enable computer control after /stop" },
   { command: "/help", description: "Show this list" },
   { command: "/quit", description: "Leave BUDDY" },
 ];
@@ -82,6 +109,15 @@ export async function handleCommand(line: string, context: CommandContext): Prom
     case "/clear":
       context.state.messages = [];
       context.io.output.write(`${context.io.styler.muted("Conversation cleared.")}\n`);
+      return "continue";
+    case "/computer":
+      await setComputerMode(context, argument);
+      return "continue";
+    case "/stop":
+      stopComputer(context);
+      return "continue";
+    case "/resume":
+      resumeComputer(context);
       return "continue";
     case "/quit":
     case "/exit":
@@ -338,6 +374,43 @@ async function switchProvider(context: CommandContext, argument: string): Promis
   state.config.model = undefined;
   await context.persist();
   io.output.write(`${io.styler.accent(`Provider set to ${provider.id}.`)} ${io.styler.muted("Run /models to pick a model.")}\n`);
+}
+
+async function setComputerMode(context: CommandContext, argument: string): Promise<void> {
+  const { io, state } = context;
+  const current = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
+  if (argument.length === 0) {
+    io.output.write(`${io.styler.accent(`Computer control mode: ${current}.`)} ${io.styler.muted("Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    return;
+  }
+  if (!isComputerMode(argument)) {
+    io.output.write(`${io.styler.danger("Unknown mode '" + argument + "'.")} ${io.styler.muted("Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    return;
+  }
+  state.config = { ...state.config, computer: { ...state.config.computer, mode: argument } };
+  await context.persist();
+  if (context.computer) context.computer.mode = argument;
+  io.output.write(`${io.styler.accent(`Computer control mode set to ${argument}.`)}\n`);
+}
+
+function stopComputer(context: CommandContext): void {
+  const { io, computer } = context;
+  if (!computer) {
+    io.output.write(`${io.styler.muted("Computer control is not active; nothing to stop.")}\n`);
+    return;
+  }
+  computer.halt("Stopped by the user with /stop.");
+  io.output.write(`${io.styler.danger("Computer control stopped.")} ${io.styler.muted("Use /resume to re-enable it.")}\n`);
+}
+
+function resumeComputer(context: CommandContext): void {
+  const { io, computer } = context;
+  if (!computer) {
+    io.output.write(`${io.styler.muted("Computer control is not active.")}\n`);
+    return;
+  }
+  computer.resume();
+  io.output.write(`${io.styler.accent("Computer control resumed.")}\n`);
 }
 
 function validateBaseUrl(baseUrl: string): string | undefined {

@@ -8,7 +8,7 @@ import {
   ProviderDefinition, ProviderProtocol,
   createTools,
 } from "@buddy/cli";
-import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService } from "@buddy/core";
+import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService, createRecoveryManager, ElectronOperationStore, GUIConfirmationUI } from "@buddy/core";
 import type { AuthStore } from "@buddy/cli";
 import { EncryptedMemoryStore, FileVaultConfig } from "@buddy/core";
 import { createHash } from "node:crypto";
@@ -20,6 +20,8 @@ let mainWindow: BrowserWindow | null = null;
 let memoryStore: EncryptedMemoryStore | null = null;
 let credentialVault: CredentialVaultService | null = null;
 let authStore: AuthStore = emptyAuthStore();
+let recoveryManager: import("@buddy/core").RecoveryManager | null = null;
+let confirmationUI: GUIConfirmationUI | null = null;
 
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
@@ -111,6 +113,18 @@ async function initializeMemoryStore(): Promise<void> {
   await memoryStore.initialize();
 }
 
+async function initializeRecoveryManager(): Promise<void> {
+  const appDataPath = app.getPath("userData");
+  const operationStore = new ElectronOperationStore(appDataPath);
+  recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
+  await recoveryManager.start();
+}
+
+async function initializeConfirmationUI(): Promise<void> {
+  confirmationUI = new GUIConfirmationUI(() => mainWindow);
+  // The GUIConfirmationUI uses IPC to show modal dialogs
+}
+
 function getProviderAdapter(providerId: string, baseUrl: string, credential: any) {
   const provider = findBuiltinProvider(providerId);
   const protocol = provider?.protocol ?? "openai-compatible";
@@ -141,6 +155,8 @@ function getProviderAdapter(providerId: string, baseUrl: string, credential: any
 app.whenReady().then(async () => {
   await initializeCredentialVault();
   await initializeMemoryStore();
+  await initializeRecoveryManager();
+  await initializeConfirmationUI();
   await createWindow();
 
   app.on("activate", () => {
@@ -150,6 +166,13 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+// Stop recovery manager and scheduler on app quit
+app.on("will-quit", async () => {
+  if (recoveryManager) {
+    await recoveryManager.stop();
+  }
 });
 
 // IPC Handlers
@@ -286,7 +309,8 @@ ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string
 
   const { tools, policy } = createTools();
 
-  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps);
+  // Use recovery manager and confirmation UI if available
+  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps, recoveryManager ?? undefined, confirmationUI ?? undefined);
   const result = await buddy.run({
     userId: data.userId,
     model: data.model,
@@ -295,6 +319,9 @@ ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string
 
   return result;
 });
+
+// Note: The GUIConfirmationUI handles confirmation requests internally via IPC
+// The renderer will listen for "confirmation:request" and send "confirmation:response"
 
 ipcMain.handle("dialog:showOpen", async () => {
   const result = await dialog.showOpenDialog(mainWindow!, {

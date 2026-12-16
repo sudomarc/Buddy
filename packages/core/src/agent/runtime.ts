@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import type { ChatMessage, ChatProvider, ModelCapability, ProviderRequest } from "../providers/types.js";
 import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
-import { RecoveryManager, createRecoveryManager, InMemoryOperationStore } from "./recovery/index.js";
+import { RecoveryManager, createRecoveryManager } from "./recovery/index.js";
+import type { ConfirmationUI, ConfirmationContext, ConfirmationRiskLevel } from "./confirmation/index.js";
 
 /** Progress events emitted while an agent run is in flight. */
 export type AgentRunEvent =
@@ -17,6 +19,8 @@ export interface ToolApprovalRequest {
   arguments: Record<string, unknown>;
   risk: ToolRisk;
   reason: string;
+  /** Non-sensitive input metadata for the computer action journal. */
+  audit?: { textLength?: number; textSha256?: string; keyCount?: number };
 }
 
 export interface AgentRunOptions {
@@ -55,6 +59,7 @@ export class ToolApprovalDeniedError extends Error {
 
 export class AgentRuntime {
   private readonly recoveryManager: RecoveryManager;
+  private readonly confirmationUI?: ConfirmationUI;
 
   constructor(
     private readonly provider: ChatProvider,
@@ -62,16 +67,23 @@ export class AgentRuntime {
     private readonly policy: PermissionPolicy,
     private readonly maxSteps = 8,
     recoveryManager?: RecoveryManager,
+    confirmationUI?: ConfirmationUI,
   ) {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 32) {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
     this.recoveryManager = recoveryManager ?? createRecoveryManager({});
+    this.confirmationUI = confirmationUI;
   }
 
   /** Get the recovery manager for external access. */
   getRecoveryManager(): RecoveryManager {
     return this.recoveryManager;
+  }
+
+  /** Get the confirmation UI for external access. */
+  getConfirmationUI(): ConfirmationUI | undefined {
+    return this.confirmationUI;
   }
 
   async run(options: AgentRunOptions): Promise<AgentRunResult> {
@@ -155,6 +167,7 @@ export class AgentRuntime {
           if (!decision.allowed && !decision.requiresConfirmation) {
             throw new Error("Tool '" + call.name + "' is not permitted: " + decision.reason);
           }
+          let captureTimestampForAction: number | undefined;
           if (computerActions.has(call.name)) {
             if (!options.modelCapabilities?.includes("vision") || !options.modelCapabilities.includes("tool-calling")) {
               throw new Error("Computer control requires explicitly configured vision and tool-calling capabilities.");
@@ -163,7 +176,9 @@ export class AgentRuntime {
               || Date.now() - latestCaptureAt > 30_000 || Date.now() < latestCaptureAt) {
               throw new Error("Computer action denied: capture a fresh screenshot in a previous model step first.");
             }
-            // One fresh screenshot authorizes at most one computer action.
+            // Consume this observation for this action, but retain its timestamp locally
+            // so that waiting for approval cannot extend the screenshot freshness window.
+            captureTimestampForAction = latestCaptureAt;
             latestCaptureStep = undefined;
             latestCaptureAt = undefined;
           }
@@ -172,17 +187,37 @@ export class AgentRuntime {
           }
           const argumentsForExecution = structuredClone(call.arguments);
           if (decision.requiresConfirmation) {
-            if (!options.onToolApproval) throw new ToolApprovalRequiredError(call.name, decision.reason);
-            const approved = await options.onToolApproval({
-              toolName: call.name,
-              arguments: structuredClone(argumentsForExecution),
-              risk: tool.risk,
-              reason: decision.reason,
-            });
+            // Keep sensitive computer input out of UI metadata, callbacks and operation history.
+            const safeArguments = redactSensitiveToolArguments(call.name, argumentsForExecution);
+            const confirmationContext = buildConfirmationContext(call.name, tool.risk, safeArguments, decision.reason);
+
+            let approved: boolean;
+            if (options.onToolApproval) {
+              const audit = computerInputAuditMetadata(call.name, argumentsForExecution);
+              approved = await options.onToolApproval({
+                toolName: call.name,
+                arguments: structuredClone(safeArguments),
+                risk: tool.risk,
+                reason: decision.reason,
+                ...(audit ? { audit } : {}),
+              });
+            } else if (this.confirmationUI) {
+              const result = await this.confirmationUI.requestConfirmation(confirmationContext);
+              approved = result.confirmed;
+            } else {
+              // Non-interactive runtimes must fail closed instead of opening a hidden prompt or waiting on stdin.
+              throw new ToolApprovalRequiredError(call.name, decision.reason);
+            }
+
             if (!approved) throw new ToolApprovalDeniedError(call.name);
             if (options.signal?.aborted) throw options.signal.reason ?? new Error("Agent run aborted.");
           } else if (!decision.allowed) {
             throw new Error(`Tool '${call.name}' is not permitted: ${decision.reason}`);
+          }
+
+          if (captureTimestampForAction !== undefined
+            && (Date.now() < captureTimestampForAction || Date.now() - captureTimestampForAction > 30_000)) {
+            throw new Error("Computer action denied: screenshot expired while awaiting approval.");
           }
 
           // Start recovery tracking for this tool execution
@@ -191,20 +226,23 @@ export class AgentRuntime {
             `Execute tool: ${call.name}`,
             {
               toolName: call.name,
-              arguments: argumentsForExecution,
+              arguments: redactSensitiveToolArguments(call.name, argumentsForExecution),
+              retryable: !call.name.startsWith("computer_"),
               metadata: { step, callId: call.id },
             }
           );
           activeOperationIds.push(operationId);
 
           try {
-            emit?.({ type: "tool-call", name: call.name, arguments: argumentsForExecution });
+            emit?.({ type: "tool-call", name: call.name, arguments: redactSensitiveToolArguments(call.name, argumentsForExecution) });
             const result = await tool.execute(argumentsForExecution, context);
 
             // Update operation on success
             await this.recoveryManager.updateOperation(operationId, {
               status: "completed",
-              result,
+              result: call.name === "computer_capture_screen"
+                ? { omitted: true, reason: "Screenshot bytes are excluded from operation history." }
+                : result,
             });
 
             if (call.name === "computer_capture_screen") {
@@ -255,6 +293,109 @@ export class AgentRuntime {
       }
     }
   }
+}
+
+/**
+ * Derive journal-safe metadata before redacting computer input for approval.
+ * Plaintext and key names never leave the runtime through this descriptor.
+ */
+function computerInputAuditMetadata(
+  toolName: string,
+  args: Record<string, unknown>,
+): { textLength?: number; textSha256?: string; keyCount?: number } | undefined {
+  if (toolName === "computer_type_text" && typeof args.text === "string") {
+    return {
+      textLength: args.text.length,
+      textSha256: createHash("sha256").update(args.text).digest("hex").slice(0, 12),
+    };
+  }
+  if (toolName === "computer_press_keys" && Array.isArray(args.keys)) {
+    return { keyCount: args.keys.length };
+  }
+  return undefined;
+}
+
+/**
+ * Remove user-entered computer input before exposing it to UI metadata or
+ * persisting it for recovery. Computer actions are not replayable.
+ */
+function redactSensitiveToolArguments(toolName: string, args: Record<string, unknown>): Record<string, unknown> {
+  const safe = structuredClone(args);
+  if (toolName === "computer_type_text" && typeof safe.text === "string") {
+    safe.text = `[redacted ${safe.text.length} characters]`;
+  }
+  if (toolName === "computer_press_keys" && Array.isArray(safe.keys)) {
+    safe.keys = [`[redacted ${safe.keys.length} keys]`];
+  }
+  return safe;
+}
+
+/**
+ * Map tool risk to confirmation risk level.
+ */
+function mapToolRiskToConfirmationRisk(risk: ToolRisk): ConfirmationRiskLevel {
+  switch (risk) {
+    case "routine": return "low";
+    case "sensitive": return "medium";
+    case "destructive": return "high";
+    case "financial": return "critical";
+    default: return "medium";
+  }
+}
+
+/**
+ * Map tool name to confirmation action type.
+ */
+function mapToolNameToActionType(toolName: string): ConfirmationContext["actionType"] {
+  const actionMap: Record<string, ConfirmationContext["actionType"]> = {
+    "file_delete": "file_delete",
+    "file_move": "file_move",
+    "file_write": "file_overwrite",
+    "shell_command": "shell_command",
+    "computer_click_pointer": "browser_action",
+    "computer_type_text": "browser_action",
+    "computer_press_keys": "browser_action",
+    "http_request": "network_request",
+    "download_file": "file_download",
+    "system_change": "system_change",
+    "data_deletion": "data_deletion",
+    "permission_change": "permission_change",
+  };
+  return actionMap[toolName] ?? "custom";
+}
+
+/**
+ * Build confirmation context from tool execution details.
+ */
+function buildConfirmationContext(
+  toolName: string,
+  risk: ToolRisk,
+  arguments_: Record<string, unknown>,
+  reason: string
+): ConfirmationContext {
+  const actionType = mapToolNameToActionType(toolName);
+  const riskLevel = mapToolRiskToConfirmationRisk(risk);
+
+  // Extract affected resources from arguments
+  const resources: string[] = [];
+  if (typeof arguments_.path === "string") resources.push(arguments_.path);
+  if (typeof arguments_.filePath === "string") resources.push(arguments_.filePath);
+  if (typeof arguments_.url === "string") resources.push(arguments_.url);
+  if (typeof arguments_.command === "string") resources.push(`Command: ${arguments_.command}`);
+
+  // Determine if action is reversible
+  const reversible = actionType !== "file_delete" && actionType !== "data_deletion";
+
+  return {
+    actionType,
+    description: `${toolName}: ${reason || `Execute ${toolName}`}`,
+    confirmationRequired: true,
+    riskLevel,
+    resources,
+    metadata: { toolName, arguments: arguments_ },
+    reversible,
+    impactSeverity: riskLevel,
+  };
 }
 
 function redactRetainedScreenshotImages(messages: ChatMessage[]): ChatMessage[] {

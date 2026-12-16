@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { createEditorState, applyEditorKey, commitHistory } from '../dist/tui/editor.js';
 import { detectTheme, detectColorDepth, truncate, visibleWidth, stripAnsi, createStyler } from '../dist/tui/ansi.js';
-import { extractKey } from '../dist/tui/keys.js';
+import { extractKey, KeyReader } from '../dist/tui/keys.js';
 
 const char = (value) => ({ name: 'char', char: value });
 const press = (name) => ({ name });
@@ -83,4 +84,38 @@ test('styling keeps the visible width and truncation', () => {
 
   const plain = createStyler('dark', 'none');
   assert.equal(plain.accent('hello'), 'hello');
+});
+
+test('emergency /stop is consumed while another input consumer is waiting', async () => {
+  const input = new EventEmitter();
+  const reader = new KeyReader(input);
+  let stopped = 0;
+  const unsubscribe = reader.onEmergencyCommand('/stop', () => { stopped += 1; });
+  try {
+    const pending = reader.next();
+    input.emit('data', Buffer.from('/stop\r'));
+    assert.equal(stopped, 1);
+    input.emit('data', Buffer.from('x'));
+    assert.deepEqual(await pending, { name: 'char', char: 'x' });
+  } finally {
+    unsubscribe();
+    reader.close();
+  }
+});
+
+test('non-matching slash input is returned to the ordinary key queue', async () => {
+  const input = new EventEmitter();
+  const reader = new KeyReader(input);
+  const unsubscribe = reader.onEmergencyCommand('/stop', () => assert.fail('unexpected emergency command'));
+  try {
+    const pending = reader.next();
+    input.emit('data', Buffer.from('/no\r'));
+    assert.deepEqual(await pending, { name: 'char', char: '/' });
+    assert.deepEqual(await reader.next(), { name: 'char', char: 'n' });
+    assert.deepEqual(await reader.next(), { name: 'char', char: 'o' });
+    assert.deepEqual(await reader.next(), { name: 'enter' });
+  } finally {
+    unsubscribe();
+    reader.close();
+  }
 });

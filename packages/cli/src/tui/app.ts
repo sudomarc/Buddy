@@ -13,6 +13,10 @@ import { promptToolApproval } from "./prompt.js";
 import { describeToolAction, summarizeToolResult } from "./activity.js";
 import { X11ComputerController } from "@buddy/computer-x11";
 import { activeProvider, createTuiState, type TuiState } from "./state.js";
+import { DEFAULT_COMPUTER_MODE } from "../computer/mode.js";
+import { ComputerActionLog, GlobalStop, computerLogPath } from "../computer/guard.js";
+import { GuardedComputerController } from "../computer/controller.js";
+import { createComputerSession } from "../computer/session.js";
 
 export interface TuiOptions {
   input: RawInput;
@@ -86,6 +90,16 @@ export async function runTui(options: TuiOptions): Promise<number> {
     if (env.DISPLAY && !isWaylandSession) {
       try {
         computerController = await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
+        const stop = new GlobalStop();
+        const log = new ComputerActionLog(computerLogPath(env));
+        const guarded = new GuardedComputerController(computerController, stop, log);
+        context.computer = createComputerSession(
+          state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE,
+          stop,
+          guarded,
+          log,
+          (reason) => { for (const turn of activeTurns) turn.abort(new Error(reason)); },
+        );
         output.write(styler.muted("Native X11 computer control is available when explicitly enabled for this model.") + "\n");
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -118,10 +132,11 @@ export async function runTui(options: TuiOptions): Promise<number> {
         if (outcome === "exit") break;
         continue;
       }
-      await runTurn(context, line, reader, computerController);
+      await runTurn(context, line, reader);
     }
   } finally {
     reader.close();
+    for (const turn of activeTurns) turn.abort(new Error("BUDDY is exiting."));
     await computerController?.dispose();
     restoreRaw();
     await credentialVault?.close();
@@ -149,7 +164,6 @@ async function runTurn(
   context: CommandContext,
   prompt: string,
   reader: KeyReader | undefined,
-  computerController?: X11ComputerController,
 ): Promise<void> {
   const { io, state, env } = context;
   const provider = activeProvider(state);
@@ -177,9 +191,17 @@ async function runTurn(
     io.output.write(`\n${io.styler.muted("Interrupted.")}\n`);
     controller.abort(new Error("Interrupted by user."));
   });
+  activeTurns.add(controller);
+  const stopEmergency = reader?.onEmergencyCommand("/stop", () => {
+    if (context.computer) context.computer.halt("Emergency stop requested.");
+    else controller.abort(new Error("Stopped by user."));
+  });
 
   const modelCapabilities = provider.modelCapabilities?.[state.model] ?? [];
+  const computerController = context.computer?.controller;
+  const computerStopped = context.computer?.stop.isStopped === true;
   const computerEnabled = computerController !== undefined
+    && !computerStopped
     && modelCapabilities.includes("vision")
     && modelCapabilities.includes("tool-calling");
   const systemPrompt = SYSTEM_PROMPT
@@ -187,7 +209,7 @@ async function runTurn(
       ? " This interactive turn has read-only filesystem tools scoped to the current working directory. You may inspect file contents, list one directory level, inspect metadata and search names. Every filesystem call requires separate one-time user approval; never imply that these tools can write, delete or execute files."
       : " This turn has no filesystem tools and cannot inspect local files.")
     + (computerEnabled
-      ? " This turn also has guarded X11 screenshot and computer-control tools. A fresh screenshot must precede each individual desktop action. Every computer action requires separate explicit approval, and screenshots are transmitted to the configured model provider."
+      ? " This turn also has guarded X11 screenshot and computer-control tools. A fresh screenshot must precede each individual desktop action. Each operation is checked against the selected permission mode; operations that require approval are confirmed once per call. Screenshots are transmitted to the configured model provider."
       : " Do not claim desktop control or vision access unless those tools are actually present.");
 
   const messages = [
@@ -245,15 +267,26 @@ async function runTurn(
       signal: controller.signal,
       onEvent,
       ...(reader === undefined ? {} : { enableFilesystem: true }),
-      ...(computerEnabled ? { computerController } : {}),
-      onToolApproval: (request) => promptToolApproval(request.toolName, request.arguments, {
-        input: io.input,
-        output: io.output,
-        styler: io.styler,
-        interactive: io.interactive,
-        ...(reader === undefined ? {} : { keys: reader }),
-        signal: controller.signal,
-      }),
+      ...(computerEnabled ? { computerController, computerMode: context.computer?.mode ?? DEFAULT_COMPUTER_MODE } : {}),
+      onToolApproval: async (request) => {
+        const approved = await promptToolApproval(request.toolName, request.arguments, {
+          input: io.input,
+          output: io.output,
+          styler: io.styler,
+          interactive: io.interactive,
+          ...(reader === undefined ? {} : { keys: reader }),
+          signal: controller.signal,
+        });
+        if (request.toolName.startsWith("computer_")) {
+          await context.computer?.audit({
+            tool: request.toolName,
+            args: request.arguments,
+            decision: approved ? "approved" : "denied",
+            audit: request.audit,
+          });
+        }
+        return approved;
+      },
     });
     state.messages = result.messages;
   } catch (error) {
@@ -265,10 +298,15 @@ async function runTurn(
     const detail = error instanceof Error ? error.message : String(error);
     io.output.write(`${io.styler.danger(detail)}\n`);
   } finally {
+    activeTurns.delete(controller);
+    stopEmergency?.();
     stopCancel?.();
     ensureLineStart();
   }
 }
+
+/** Abort controllers of turns currently running; /stop aborts all of them. */
+const activeTurns = new Set<AbortController>();
 
 function printBanner(context: CommandContext, version: string): void {
   const { io, state } = context;
