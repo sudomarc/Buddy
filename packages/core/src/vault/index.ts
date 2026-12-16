@@ -30,6 +30,7 @@ export {
 } from "./file-vault.js";
 
 export {
+  SecureVaultUnavailableError,
   detectPlatformVault,
   createBestVault,
   createVaultByName,

@@ -36,7 +36,7 @@
 - `scripts/verify-links.mjs` fetches every external link in the rendered page so a dead destination cannot ship silently.
 - The terminal interface is the primary product surface: `buddy` starts it, and it owns the conversational loop, the provider picker, the model picker and hidden key entry.
 - The terminal interface is implemented on the Node standard library (raw mode, ANSI, no terminal dependency). A terminal UI framework would add a runtime dependency and a large surface to a binary that must stay self-contained.
-- Provider credentials are stored in `~/.config/buddy/auth.json` (or `$XDG_CONFIG_HOME/buddy`, or `BUDDY_CONFIG_DIR`), written atomically with owner-only permissions (`0600` inside a `0700` directory). The file is never committed, never printed and never included in diagnostics; listings show only a short sha256 fingerprint.
+- Linux provider credentials are stored through the native Secret Service API exposed by `secret-tool`; there is no production plaintext-file fallback. `auth.json` is legacy migration input only: a migration writes each key to the OS keyring, reads it back byte-for-byte, and deletes the legacy file only after every key verifies. If any entry fails or conflicts, the source file is preserved. Windows Credential Manager and macOS Keychain adapters are disabled in the production factory until their secret handling and native operations pass independent security review and host tests.
 - Credential resolution order is: an explicitly requested environment variable, then the saved credential for that provider, then the provider's own environment variables. A saved credential deliberately wins over an ambient environment variable so a key the user entered is not silently replaced by a shell export.
 - The built-in provider catalog lists only OpenAI-compatible endpoints, because that is the only protocol `@buddy/core` implements. Native Anthropic and Google adapters are not listed until they exist.
 - Provider interfaces expose an optional `stream()` method and the agent runtime emits progress events. Streaming is used only when the caller asks for events and the provider implements it, so capability support is never assumed.
@@ -49,7 +49,7 @@ These are implementation choices for the initial slice, not irreversible product
 - Desktop framework and OS bridge implementation.
 - Mobile framework and native capability boundaries.
 - Durable local database and semantic memory retrieval.
-- OS keychain integration; the credential file is owner-only but not encrypted.
+- Native Windows Credential Manager and macOS Keychain adapters, including safe stdin/native API secret handling and real host verification; the production factory currently enables Linux Secret Service only.
 - Cross-device pairing and synchronization.
 - Native Anthropic and Google provider adapters.
 - Model discovery and price metadata strategy.

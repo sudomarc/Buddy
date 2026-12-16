@@ -1,5 +1,6 @@
 import type { AgentRunEvent } from "@buddy/core";
-import { readConfig, readAuth, writeConfig, writeAuth, clearAuth } from "../config/store.js";
+import { readConfig, writeConfig } from "../config/store.js";
+import { emptyAuthStore, loadVaultAuth, openCredentialVault } from "../config/vault.js";
 import { resolveProviderDefinition } from "../config/active.js";
 import { resolveCredential } from "../config/credentials.js";
 import { createStyler, detectColorDepth, detectTheme, terminalWidth, truncate, visibleWidth } from "./ansi.js";
@@ -34,26 +35,40 @@ export async function runTui(options: TuiOptions): Promise<number> {
   const { styler, interactive } = io;
 
   let state: TuiState;
+  let credentialVault: Awaited<ReturnType<typeof openCredentialVault>> | undefined;
   try {
-    state = createTuiState(await readConfig(env), await readAuth(env));
+    const config = await readConfig(env);
+    let auth = emptyAuthStore();
+    try {
+      credentialVault = await openCredentialVault(env);
+      const loaded = await loadVaultAuth(credentialVault, env);
+      auth = loaded.auth;
+      if (loaded.warning) output.write(styler.danger(loaded.warning) + "\n");
+    } catch {
+      output.write(styler.danger("No verified OS credential vault is available. Saved auth.json credentials will not be loaded; use provider environment variables or unlock a supported keyring.") + "\n");
+    }
+    state = createTuiState(config, auth);
   } catch (error) {
-    output.write(`${styler.danger(error instanceof Error ? error.message : String(error))}\n`);
+    output.write(styler.danger(error instanceof Error ? error.message : String(error)) + "\n");
     return 1;
   }
 
   const persist = async (): Promise<void> => {
     await writeConfig(state.config, env);
-    if (Object.keys(state.auth.accounts).length > 0) await writeAuth(state.auth, env);
-    else await clearAuth(env);
   };
-
-  const context: CommandContext = { state, io, env, persist };
+  const context: CommandContext = { state, io, env, persist, ...(credentialVault ? { credentialVault } : {}) };
   printBanner(context, options.version);
 
-  if (!interactive) return runScripted(context);
+  if (!interactive) {
+    try { return await runScripted(context); }
+    finally { await credentialVault?.close(); }
+  }
 
   const reader = io.keys;
-  if (!reader) return runScripted(context);
+  if (!reader) {
+    try { return await runScripted(context); }
+    finally { await credentialVault?.close(); }
+  }
   const restoreRaw = enterRawMode(input);
   let computerController: X11ComputerController | undefined;
   const isWaylandSession = env.XDG_SESSION_TYPE?.toLowerCase() === "wayland" || Boolean(env.WAYLAND_DISPLAY);
@@ -99,6 +114,7 @@ export async function runTui(options: TuiOptions): Promise<number> {
     reader.close();
     await computerController?.dispose();
     restoreRaw();
+    await credentialVault?.close();
     output.write("\n");
   }
   return 0;

@@ -2,12 +2,14 @@ import { app, BrowserWindow, ipcMain, dialog, shell } from "electron";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  readConfig, readAuth, writeConfig, writeAuth, saveAccount, removeAccount, clearAuth,
+  readConfig, writeConfig,
   resolveProviderDefinition, listProviders, findBuiltinProvider, resolveCredential,
+  openCredentialVault, loadVaultAuth, emptyAuthStore,
   ProviderDefinition, ProviderProtocol,
   createTools,
 } from "@buddy/cli";
-import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime } from "@buddy/core";
+import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService } from "@buddy/core";
+import type { AuthStore } from "@buddy/cli";
 import { EncryptedMemoryStore, FileVaultConfig } from "@buddy/core";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
@@ -16,6 +18,8 @@ const __dirname = join(fileURLToPath(import.meta.url), "..");
 
 let mainWindow: BrowserWindow | null = null;
 let memoryStore: EncryptedMemoryStore | null = null;
+let credentialVault: CredentialVaultService | null = null;
+let authStore: AuthStore = emptyAuthStore();
 
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
@@ -66,6 +70,31 @@ function getVaultConfig(): FileVaultConfig {
   };
 }
 
+async function initializeCredentialVault(): Promise<void> {
+  try {
+    credentialVault = await openCredentialVault();
+    const loaded = await loadVaultAuth(credentialVault);
+    authStore = loaded.auth;
+    if (loaded.warning) console.warn("BUDDY credential migration warning: " + loaded.warning);
+  } catch {
+    credentialVault = null;
+    authStore = emptyAuthStore();
+    console.warn("BUDDY OS credential vault unavailable. Saved auth.json keys will not be loaded; environment keys remain available.");
+  }
+}
+
+async function refreshAuthStore(): Promise<AuthStore> {
+  if (!credentialVault) { authStore = emptyAuthStore(); return authStore; }
+  try {
+    const loaded = await loadVaultAuth(credentialVault);
+    authStore = loaded.auth;
+    if (loaded.warning) console.warn("BUDDY credential migration warning: " + loaded.warning);
+  } catch {
+    authStore = emptyAuthStore();
+  }
+  return authStore;
+}
+
 async function initializeMemoryStore(): Promise<void> {
   const { FileVault } = await import("@buddy/core");
   const dataPath = getMemoryDataPath();
@@ -110,6 +139,7 @@ function getProviderAdapter(providerId: string, baseUrl: string, credential: any
 }
 
 app.whenReady().then(async () => {
+  await initializeCredentialVault();
   await initializeMemoryStore();
   await createWindow();
 
@@ -145,66 +175,67 @@ ipcMain.handle("providers:getBuiltin", async (_event, id: string) => {
 
 ipcMain.handle("auth:list", async () => {
   const config = await readConfig();
-  const auth = await readAuth();
+  const auth = await refreshAuthStore();
   const providers = listProviders(config);
-
-  const accounts = Object.entries(auth.accounts).map(([id, account]: [string, { label: string; type: string; key: string; updatedAt: string }]) => ({
+  const accounts = Object.entries(auth.accounts).map(([id, account]) => ({
     provider: id,
     label: account.label,
     type: account.type,
-    source: "account",
+    source: "vault",
     fingerprint: createHash("sha256").update(account.key).digest("hex").slice(0, 12),
     savedAt: account.updatedAt,
   }));
-
   const environment = providers
-    .filter((p) => !(p.id in auth.accounts))
+    .filter((provider) => !(provider.id in auth.accounts))
     .flatMap((provider: ProviderDefinition) => {
-      const credential = resolveCredential(provider, auth, process.env);
+      const credential = resolveCredential(provider, emptyAuthStore(), process.env);
       return credential.source === "environment" && credential.envName
-        ? [{
-            provider: provider.id,
-            label: provider.label,
-            type: "api-key",
-            source: "environment",
-            env: credential.envName,
-            fingerprint: credential.fingerprint ?? "",
-            savedAt: "",
-          }]
+        ? [{ provider: provider.id, label: provider.label, type: "api-key", source: "environment", env: credential.envName, fingerprint: credential.fingerprint ?? "", savedAt: "" }]
         : [];
     });
-
   return { accounts, environment };
 });
 
 ipcMain.handle("auth:save", async (_event, data: { providerId: string; label: string; key: string }) => {
+  if (!credentialVault) throw new Error("A verified OS credential vault is unavailable. No plaintext credential was stored.");
   const now = new Date().toISOString();
-  const auth = await readAuth();
-  const previous = auth.accounts[data.providerId];
-  await saveAccount({
-    providerId: data.providerId,
+  const previous = authStore.accounts[data.providerId];
+  await credentialVault.storeCredential({
+    id: data.providerId,
     label: data.label,
-    type: "api-key",
-    key: data.key,
+    secret: data.key,
+    metadata: { provider: data.providerId },
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   });
+  const saved = await credentialVault.getCredential(data.providerId);
+  if (!saved || saved.secret !== data.key) throw new Error("OS keyring read-back verification failed.");
+  authStore.accounts[data.providerId] = {
+    providerId: saved.id, label: saved.label, type: "api-key", key: saved.secret,
+    createdAt: saved.createdAt, updatedAt: saved.updatedAt,
+  };
   return { ok: true };
 });
 
 ipcMain.handle("auth:remove", async (_event, providerId: string) => {
-  const removed = await removeAccount(providerId);
+  if (!credentialVault) return { ok: false };
+  const removed = await credentialVault.deleteCredential(providerId);
+  delete authStore.accounts[providerId];
   return { ok: removed };
 });
 
 ipcMain.handle("auth:clear", async () => {
-  await clearAuth();
+  if (!credentialVault) return { ok: false };
+  const stored = await credentialVault.listCredentials();
+  for (const entry of stored) await credentialVault.deleteCredential(entry.id);
+  authStore = emptyAuthStore();
   return { ok: true };
 });
 
+
 ipcMain.handle("models:list", async (_event, providerId: string) => {
   const config = await readConfig();
-  const auth = await readAuth();
+  const auth = await refreshAuthStore();
   const provider = resolveProviderDefinition(config, providerId);
   if (!provider) throw new Error(`Unknown provider: ${providerId}`);
 
@@ -246,7 +277,7 @@ ipcMain.handle("memory:search", async (_event, userId: string, query: string) =>
 
 ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string; providerId: string; messages: any[]; maxSteps: number }) => {
   const config = await readConfig();
-  const auth = await readAuth();
+  const auth = await refreshAuthStore();
   const providerDef = resolveProviderDefinition(config, data.providerId);
   if (!providerDef) throw new Error(`Unknown provider: ${data.providerId}`);
 

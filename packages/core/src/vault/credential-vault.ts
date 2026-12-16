@@ -38,7 +38,7 @@ export class CredentialVaultService {
     this.ensureInitialized();
     const result = await this.vault!.set(credential);
     if (!result.ok) {
-      throw new Error(`Failed to store credential: ${result.error?.message}`);
+      throw new Error("The operating-system credential vault could not store the credential. Check keyring availability and permissions.");
     }
   }
 
@@ -46,7 +46,7 @@ export class CredentialVaultService {
     this.ensureInitialized();
     const result = await this.vault!.get(id);
     if (!result.ok) {
-      throw new Error(`Failed to get credential: ${result.error?.message}`);
+      throw new Error("The operating-system credential vault could not retrieve the credential. Check keyring availability and permissions.");
     }
     return result.value;
   }
@@ -55,7 +55,7 @@ export class CredentialVaultService {
     this.ensureInitialized();
     const result = await this.vault!.delete(id);
     if (!result.ok) {
-      throw new Error(`Failed to delete credential: ${result.error?.message}`);
+      throw new Error("The operating-system credential vault could not delete the credential. Check keyring availability and permissions.");
     }
     return result.value ?? false;
   }
@@ -64,7 +64,7 @@ export class CredentialVaultService {
     this.ensureInitialized();
     const result = await this.vault!.list();
     if (!result.ok) {
-      throw new Error(`Failed to list credentials: ${result.error?.message}`);
+      throw new Error("The operating-system credential vault could not list credentials. Check keyring availability and permissions.");
     }
     return result.value ?? [];
   }
@@ -79,7 +79,10 @@ export class CredentialVaultService {
 
     const { migrateFromLegacyStore } = await import("./migration.js");
     const result = await migrateFromLegacyStore(this.vault!, config, env, readLegacyAuth, getProviders);
-    return { migrated: result.migrated, failed: result.failed };
+    return {
+      migrated: result.migrated,
+      failed: result.failed.map((failure) => ({ id: failure.id, error: "Credential migration failed; the source file was preserved." })),
+    };
   }
 
   async close(): Promise<void> {

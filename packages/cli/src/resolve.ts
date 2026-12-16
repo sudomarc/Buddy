@@ -2,7 +2,8 @@ import { UsageError } from "./args.js";
 import { resolveProviderDefinition } from "./config/active.js";
 import type { ProviderDefinition, ProviderProtocol } from "./config/catalog.js";
 import { resolveCredential, type ResolvedCredential } from "./config/credentials.js";
-import { readAuth, readConfig } from "./config/store.js";
+import { readConfig } from "./config/store.js";
+import { emptyAuthStore, loadVaultAuth, openCredentialVault } from "./config/vault.js";
 import { DEFAULT_API_KEY_ENV } from "./runtime.js";
 import { OpenAICompatibleProvider } from "@buddy/core";
 import { AnthropicProvider } from "@buddy/core";
@@ -39,7 +40,20 @@ export interface ResolvedTarget {
  */
 export async function resolveTarget(request: TargetRequest): Promise<ResolvedTarget> {
   const config = await readConfig(request.env);
-  const auth = await readAuth(request.env);
+  let auth = emptyAuthStore();
+  let vaultUnavailable = false;
+  try {
+    const vault = await openCredentialVault(request.env);
+    try {
+      const loaded = await loadVaultAuth(vault, request.env);
+      auth = loaded.auth;
+    } finally {
+      await vault.close();
+    }
+  } catch {
+    // Never consult legacy plaintext auth.json. Environment keys remain usable.
+    vaultUnavailable = true;
+  }
 
   const providerId = request.providerId ?? config.provider;
   let provider: ProviderDefinition;
@@ -71,6 +85,13 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
   const credential = resolveCredential(provider, auth, request.env, {
     ...(request.explicitEnvName ? { explicitEnvName: request.explicitEnvName } : {}),
   });
+
+  if (provider.requiresKey && credential.source === "none") {
+    if (vaultUnavailable) {
+      throw new UsageError("The OS credential keyring is unavailable and no provider environment key was found. Unlock a supported keyring or configure the provider environment variable; legacy auth.json is not read.");
+    }
+    throw new UsageError("No credential is available for this provider. Run buddy auth login or configure its environment variable.");
+  }
 
   // Create the appropriate provider adapter based on protocol
   const protocol = (provider as ProviderDefinition & { protocol?: ProviderProtocol }).protocol ?? "openai-compatible";
