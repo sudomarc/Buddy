@@ -97,6 +97,8 @@ test("runtime sends a validated screenshot as image content to the next model st
   assert.equal(imageMessage.role, "user");
   assert.equal(imageMessage.content.find((part) => part.type === "image").source.data, ONE_PIXEL_PNG);
   assert.doesNotMatch(requests[1].messages.find((message) => message.role === "tool").content, /iVBOR/);
+  assert.equal(result.messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "image")), false);
+  assert.ok(result.messages.some((message) => typeof message.content === "string" && message.content.includes("Desktop screenshot omitted from retained conversation history")));
 });
 
 test("runtime rejects computer actions in the same model step as a screen capture", async () => {
