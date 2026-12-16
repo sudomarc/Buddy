@@ -18,7 +18,7 @@ The shared TypeScript ComputerController is the boundary between the agent and a
 - computer_list_windows
 - computer_focus_window
 
-All tools are marked sensitive. The existing permission policy defaults to deny. Their declared JSON Schemas are compiled when registered, and model-generated arguments are rejected by schema validation and computer-specific checks before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
+Tools are risk-classified individually: window listing/focus are routine, capture and pointer/mouse actions are sensitive, and literal text entry/key chords are destructive. The interactive CLI applies three permission modes: `libre` permits routine and sensitive actions but still confirms destructive input; `demande` (default) allows routine inspection and asks for each sensitive or destructive call; `observation` allows only window listing. The underlying policy defaults to deny when no explicit permission is granted. Declared JSON Schemas are compiled at registration, and model-generated arguments are checked before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
 
 ## First native host: Linux X11
 
@@ -29,7 +29,7 @@ The first implemented native host is Linux X11 (`@buddy/computer-x11`). Windows 
 `packages/computer-x11` implements ComputerController for a running X11 session.
 
 - Required binaries: `xdotool`, `wmctrl`, `scrot`, `yad`, and optionally `xdpyinfo` for the XTEST capability check.
-- Startup checks: `DISPLAY` must be set, the session must be X11 (a Wayland session is rejected unless `allowXWayland` is explicitly enabled, and then only XWayland clients are controllable), the required binaries must be present, and XTEST must be exposed when `xdpyinfo` is available.
+- Startup checks: `DISPLAY` must be set, the interactive CLI must be running outside a Wayland session, the required binaries must be present, and XTEST must be exposed when `xdpyinfo` is available. The controller's lower-level XWayland option does not enable Wayland in the CLI integration.
 - Screen capture: `scrot` writes a real PNG to a private temporary directory, the adapter verifies the PNG signature and IHDR dimensions, enforces a byte limit, and removes the temporary file.
 - Pointer and keyboard: `xdotool` performs moves, clicks, double-clicks, drags, wheel scroll, literal text entry through stdin and bounded key chords. Positive scroll deltas move down/right and negative deltas move up/left. Actions are serialized, and a failed drag releases the pressed button best-effort.
 - Windows: `wmctrl -l -p -G -x` supplies window metadata; `wmctrl -i -a` focuses a validated window and the adapter confirms the active window.
@@ -60,9 +60,9 @@ Screen contents, browser pages, files and model-generated tool arguments are unt
 
 ## Vision and CLI integration status
 
-The provider message contract supports image parts, and the OpenAI-compatible adapter maps base64 image parts to data URLs. The interactive CLI now has a guarded X11-to-vision bridge in its work branch: it accepts validated PNG captures only, sends them as actual image content to the configured endpoint, requires explicit per-model `vision` and `tool-calling` declarations, and applies a fresh-observation/one-action gate. See `docs/CLI_TOOLS.md` for operator configuration and safety behavior.
+The provider message contract supports image parts, and the OpenAI-compatible adapter maps base64 image parts to data URLs. The interactive CLI includes a guarded X11-to-vision bridge: it accepts validated PNG captures only, sends them as image content to the configured endpoint, requires explicit per-model `vision` and `tool-calling` declarations, and applies a fresh-observation/one-action gate. Permission modes, emergency stop, one-time approvals and audit behavior are documented in `docs/CLI_TOOLS.md`.
 
-This is not yet a verified end-to-end native computer-use release. The TUI requires X11, `xdotool`, `wmctrl`, `scrot`, and a visible `yad` stop indicator. Model capability declarations are operator assertions, not provider discovery. Native X11 integration against a real desktop and a live vision endpoint must pass before the vision-enabled computer-use issue can be marked complete.
+The feature is implemented in the source and exercised by automated tests, but the normal release CI has no real X11 desktop or live vision provider. Therefore the complete native desktop-to-provider experience is not claimed as end-to-end verified. The TUI requires X11, `xdotool`, `wmctrl`, `scrot`, and a visible `yad` stop indicator. Model capability declarations are operator assertions, not provider discovery.
 
 ## Platform strategy
 

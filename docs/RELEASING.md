@@ -28,11 +28,12 @@ static product site.
 | Published public key | `packaging/apt/buddy-archive-key.asc` (committed; public only) |
 | Private key location | `~/.config/buddy-release/` (offline, mode `0700`) and the protected `APT_SIGNING_KEY` secret |
 
-The product site and signed APT repository are live. The latest GitHub release
-verified on 2026-12-16 is `v0.6.1`; it includes the amd64 Debian package and
-`SHA256SUMS`. Check the published APT index before making claims about the current
-candidate version. A local build without `APT_ENABLED=1` renders the APT-disabled
-page, which is only a validation artifact and is never deployed.
+The product site and signed APT repository are live. GitHub Releases and the
+published APT index are the sources of truth for the current release and candidate
+version; this document intentionally does not duplicate a version number that
+would become stale after publication. A local build without `APT_ENABLED=1`
+renders the APT-disabled page, which is only a validation artifact and is never
+deployed.
 
 ## Versioning
 

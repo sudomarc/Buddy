@@ -75,7 +75,14 @@ Add `modelCapabilities` to the existing provider entry without replacing its cur
 
 These capability values are operator assertions, not automatic detection. Do not add `vision` unless the configured endpoint/model really accepts image input, and do not add `tool-calling` unless it accepts tool/function calls. BUDDY never infers support from a model id containing `VL`, `vision`, or similar words. The example is illustrative: preserve the actual endpoint and provider id in the existing file.
 
-Every screenshot and computer action requires a separate, one-time terminal confirmation. Before each pointer or keyboard action, BUDDY must capture a new screenshot in an earlier model step; one capture permits at most one action and expires after 30 seconds. The TUI displays that the screenshot will be sent to the configured provider. The visible `yad` Stop control aborts and latches native control until BUDDY is restarted. All screen content is untrusted input.
+Computer permissions are selected with `/computer [libre|demande|observation]`; the default is `demande`:
+- `libre` permits routine and sensitive actions without a prompt; destructive text entry and key presses still require confirmation.
+- `demande` permits routine window inspection and asks for a separate, one-time approval for every sensitive or destructive action.
+- `observation` permits window enumeration only. Capture, pointer and keyboard operations are denied.
+
+Before each computer action, BUDDY must capture a new screenshot in an earlier model step. One capture permits at most one action, must be less than 30 seconds old at execution, and its freshness is checked again after any approval prompt. The TUI tells the user that the screenshot will be sent to the configured provider. `/stop` aborts the active turn and latches computer control until the user explicitly runs `/resume`; the visible `yad` Stop control also stops native input. All screen content is untrusted input.
+
+Computer actions are appended to `~/.config/buddy/computer-actions.log` as JSONL. The log records action targets, decisions and outcomes. Raw typed text is not stored (only its length and a short SHA-256); key names are not stored (only their count).
 
 The vision bridge currently accepts validated PNG captures only, checks canonical base64, the PNG signature/IHDR dimensions, a 16,384-pixel dimension limit and a 9 MiB decoded payload limit. JPEG/WebP, native Wayland control, scripted/non-interactive control, desktop-app control and real native integration outside an X11 session are not enabled by this CLI slice.
 

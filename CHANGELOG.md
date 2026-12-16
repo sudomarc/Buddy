@@ -3,6 +3,30 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.0 — 2026-12-16
+
+- **Guarded computer control in the interactive CLI (Linux X11):** adds window
+  enumeration/focus, validated screen capture, pointer movement, mouse actions,
+  literal text entry and bounded key chords when the selected model is explicitly
+  configured for both vision and tool calling.
+- **Three permission modes:** `libre` permits routine and sensitive actions while
+  destructive input still requires confirmation; `demande` (default) allows
+  routine actions and asks before each sensitive or destructive call;
+  `observation` permits window enumeration only and denies capture and control.
+  Change the mode with `/computer`.
+- **Fresh-observation guard:** every computer action requires a screenshot from a
+  previous model step, less than 30 seconds old at execution, and each capture is
+  consumed by one action only. Freshness is checked again after user approval.
+- **Emergency stop and audit:** `/stop` halts active computer control and the
+  running turn; `/resume` explicitly re-arms it. The JSONL action log records
+  targets, decisions and outcomes without storing typed text or key names.
+- **Recovery integrity:** operation snapshots are serialized and replaced
+  atomically; computer actions are not automatically replayed during recovery.
+- **Platform boundary:** the interactive integration is Linux X11 only. It
+  requires `xdotool`, `wmctrl`, `scrot` and a visible `yad` stop indicator.
+  Wayland, native Windows/macOS control, and desktop/mobile UI integration are
+  not included in this release.
+
 ## 0.1.3 — 2026-12-14
 
 - **Terminal interface**: `buddy` now starts an interactive terminal interface

@@ -76,8 +76,12 @@ for (const tag of headings) {
   previous = level;
 }
 
-for (const required of ["#install", "#updates", "#features", "#compatibility", "#troubleshooting"]) {
+for (const required of ["#install", "#updates", "#features", "#computer-control", "#compatibility", "#troubleshooting"]) {
   if (!html.includes(`id="${required.slice(1)}"`)) fail(`missing section ${required}`);
+}
+
+for (const required of ["Libre", "Demande", "Observation", "30 seconds", "/stop", "/resume", "Linux X11", "computer-actions.log"]) {
+  if (!html.includes(required)) fail(`computer-control section is missing required content: ${required}`);
 }
 
 const commands = [...html.matchAll(/<code class="command">([\s\S]*?)<\/code>/g)].map((match) => match[1]);

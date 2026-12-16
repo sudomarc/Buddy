@@ -264,7 +264,7 @@ export function renderSiteHtml(options) {
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f5f2e9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141a16" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="BUDDY is a local-first personal AI agent. Install the command-line interface from a verified Debian package.">
+  <meta name="description" content="BUDDY is a local-first personal AI agent with guarded Linux X11 computer control, explicit permission modes and a verified Debian package.">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/fonts.css">
@@ -285,6 +285,7 @@ export function renderSiteHtml(options) {
         <a href="#install">Install</a>
         <a href="#updates">Updates</a>
         <a href="#features">Features</a>
+        <a href="#computer-control">Computer control</a>
         <a href="${escapeHtml(sourceUrl)}">Source</a>
         <a href="${escapeHtml(releasesUrl)}">Releases</a>
       </nav>
@@ -295,7 +296,7 @@ export function renderSiteHtml(options) {
         <div>
           <p class="eyebrow">CLI release · Linux · ${escapeHtml(archList)}</p>
           <h1>Your AI. Your models. Your rules.</h1>
-          <p class="lead">BUDDY is a local-first personal AI agent built around ownership and explicit boundaries. Bring your own provider, keep your credentials protected, and decide which tools the agent may use. The current release ships an interactive terminal interface and its command-line tools.</p>
+          <p class="lead">BUDDY is a local-first personal AI agent built around ownership and explicit boundaries. Bring your own provider, keep your credentials protected, and decide which tools the agent may use. This release adds guarded computer control to the interactive CLI on configured Linux X11 desktops.</p>
           <div class="actions">
             <a class="button" href="#install">Install BUDDY</a>
             <a class="button button--quiet" href="${escapeHtml(sourceUrl)}">Inspect the source ↗</a>
@@ -331,7 +332,51 @@ export function renderSiteHtml(options) {
           ${feature("Provider independence", "Talk to any OpenAI-compatible chat-completions endpoint. Store a key with buddy auth login; on Linux it is held by the desktop Secret Service, never printed, and shown only as a short fingerprint.")}
           ${feature("Bounded, permissioned loop", "The agent stops after a configurable number of steps. Tool arguments are checked against a strict JSON Schema before execution, and the policy denies ungranted tools.")}
           ${feature("Honest diagnostics", "buddy doctor checks the embedded runtime, operating system, the configured provider and its credential, the credential file permissions, and optional X11 desktop dependencies without printing secrets.")}
+          ${feature("Guarded computer control", "The interactive Linux X11 path exposes validated screenshots, window and pointer controls, text entry and key chords only when the selected model is explicitly configured for vision and tool calling.")}
         </div>
+      </section>
+
+      <section id="computer-control">
+        <div class="section-head">
+          <div>
+            <p class="kicker">Computer control</p>
+            <h2>Give BUDDY access within clear boundaries.</h2>
+          </div>
+          <p class="section-copy">The interactive CLI can inspect and operate a Linux X11 desktop when its model is explicitly configured for vision and tool calling. Screen captures are sent to the provider selected by the user.</p>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <p class="kicker">MODE 01</p>
+            <h3>Libre</h3>
+            <p>Routine actions and sensitive actions can run without a prompt. Destructive text entry and key presses still require explicit confirmation.</p>
+          </article>
+          <article class="card">
+            <p class="kicker">MODE 02 · DEFAULT</p>
+            <h3>Demande</h3>
+            <p>Routine window inspection is allowed. Each sensitive or destructive action asks for a separate, one-time approval.</p>
+          </article>
+          <article class="card">
+            <p class="kicker">MODE 03</p>
+            <h3>Observation</h3>
+            <p>Window enumeration only. Screenshot capture, pointer operations and keyboard input are denied.</p>
+          </article>
+          <article class="card">
+            <p class="kicker">FRESH CONTEXT</p>
+            <h3>One screenshot, one action</h3>
+            <p>Every computer action needs a screenshot from a previous model step. It must be less than 30 seconds old at execution and cannot authorize a second action.</p>
+          </article>
+          <article class="card">
+            <p class="kicker">EMERGENCY CONTROL</p>
+            <h3>Stop means stop</h3>
+            <p><code>/stop</code> halts the active computer controller and aborts the current turn, including while an approval is pending. <code>/resume</code> explicitly re-enables computer control.</p>
+          </article>
+          <article class="card">
+            <p class="kicker">LOCAL AUDIT</p>
+            <h3>Actions leave a trace</h3>
+            <p>The JSONL log at <code>~/.config/buddy/computer-actions.log</code> records targets, decisions and outcomes. Typed text is reduced to a length and short hash; key names and raw text are not stored.</p>
+          </article>
+        </div>
+        <div class="notice"><strong>Platform boundary:</strong> this integration is Linux X11 only and requires <code>xdotool</code>, <code>wmctrl</code>, <code>scrot</code> and a visible <code>yad</code> stop indicator. Wayland and native Windows/macOS control are not supported by this interactive CLI integration. Model capability declarations are explicit operator assertions, not automatic provider detection.</div>
       </section>
 
       <section id="compatibility">
