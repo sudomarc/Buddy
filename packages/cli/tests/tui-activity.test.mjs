@@ -39,14 +39,17 @@ test("credential-like arguments are masked in approval details", () => {
   const details = describeToolArguments({
     path: "config.json",
     apiKey: "do-not-display",
+    privateKey: "private-key-value",
     query: "token",
   });
   assert.deepEqual(details, [
     'path: "config.json"',
     "api Key: [hidden]",
+    "private Key: [hidden]",
     'query: "token"',
   ]);
   assert.equal(details.join("\n").includes("do-not-display"), false);
+  assert.equal(details.join("\n").includes("private-key-value"), false);
 });
 
 test("unstructured tool errors remain readable and have terminal controls removed", () => {
