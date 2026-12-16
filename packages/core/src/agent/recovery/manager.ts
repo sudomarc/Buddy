@@ -341,6 +341,6 @@ export class RecoveryManager extends EventEmitter {
 }
 
 /** Create a recovery manager with default configuration. */
-export function createRecoveryManager(config?: Partial<RecoveryConfig>): RecoveryManager {
-  return new RecoveryManager(config ?? {});
+export function createRecoveryManager(config?: Partial<RecoveryConfig>, store?: OperationStore): RecoveryManager {
+  return new RecoveryManager(config ?? {}, store);
 }
