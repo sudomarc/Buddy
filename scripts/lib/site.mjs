@@ -256,8 +256,8 @@ export function renderSiteHtml(options) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f7f3e8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171c18" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f2e9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141a16" media="(prefers-color-scheme: dark)">
   <meta name="description" content="BUDDY is a local-first personal AI agent. Install the command-line interface from a verified Debian package.">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
