@@ -368,3 +368,42 @@ test("memory key lookup failures never create or overwrite a replacement key", a
     await rm(tempDir, { recursive: true, force: true });
   }
 });
+
+test("encrypted memory store exports and imports records", async () => {
+  const { store, cleanup } = await createTestSetup();
+  try {
+    await store.create({ id: "mem-1", userId: "user-1", content: "remember this", category: "fact", source: "test" });
+    const exported = await store.exportRecords("user-1");
+    assert.equal(exported.length, 1);
+    assert.equal(exported[0].content, "remember this");
+
+    const target = await (async () => {
+      const tempDir = await mkdtemp(join(tmpdir(), "buddy-memory-import-"));
+      const dataPath = join(tempDir, "memory.json");
+      const vaultDir = join(tempDir, "vault");
+      const vaultConfig = { authPath: join(vaultDir, "auth.json"), dirMode: 0o700, fileMode: 0o600 };
+      const vault = new FileVault({ appName: "buddy-test" }, vaultConfig);
+      const store = new EncryptedMemoryStore({ dataPath, vault, appName: "buddy-test" });
+      await store.initialize();
+      return { store, cleanup: async () => { await store.close(); await rm(tempDir, { recursive: true, force: true }); } };
+    })();
+
+    try {
+      const imported = await target.store.importRecords("user-1", exported.map((record) => ({
+        id: record.id,
+        userId: record.userId,
+        content: record.content,
+        category: record.category,
+        source: record.source,
+      })));
+      assert.equal(imported.length, 1);
+      const got = await target.store.get("user-1", "mem-1");
+      assert.ok(got);
+      assert.equal(got.content, "remember this");
+    } finally {
+      await target.cleanup();
+    }
+  } finally {
+    await cleanup();
+  }
+});

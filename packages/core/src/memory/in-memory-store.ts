@@ -68,6 +68,32 @@ export class InMemoryMemoryStore implements MemoryStore {
       .map((record) => ({ ...record }));
   }
 
+  async exportRecords(userId: string): Promise<MemoryRecord[]> {
+    return this.list(userId);
+  }
+
+  async importRecords(userId: string, records: readonly CreateMemoryInput[]): Promise<MemoryRecord[]> {
+    const imported: MemoryRecord[] = [];
+    for (const input of records) {
+      if (input.userId !== userId) throw new TypeError("Imported record userId must match the target user.");
+      if (!input.content.trim()) throw new TypeError("Memory content cannot be empty.");
+      const timestamp = this.now().toISOString();
+      const existing = this.records.get(this.key(userId, input.id));
+      const record: MemoryRecord = {
+        id: input.id,
+        userId,
+        content: input.content.trim(),
+        category: input.category,
+        createdAt: existing?.createdAt ?? timestamp,
+        updatedAt: timestamp,
+        ...(input.source === undefined ? {} : { source: input.source }),
+      };
+      this.records.set(this.key(userId, input.id), record);
+      imported.push({ ...record });
+    }
+    return imported;
+  }
+
   private key(userId: string, id: string): string {
     return `${userId}\u0000${id}`;
   }
