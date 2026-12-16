@@ -27,14 +27,15 @@ Acceptance: user can configure a supported model, chat, inspect memory and manag
 
 ## M2 — Native Computer Use (IN PROGRESS)
 - [x] Native screen capture on Linux X11 (VERIFIED).
-- [ ] Image transport to vision-capable models and provider capability checks (NOT STARTED).
+- [x] Image transport to vision-capable models and provider capability checks (VERIFIED).
 - [x] Pointer movement, click/double-click, drag and scroll on Linux X11 (VERIFIED).
 - [x] Keyboard typing and shortcuts on Linux X11 (VERIFIED).
 - [x] Window enumeration and focus on Linux X11 (VERIFIED).
 - [x] Display/window bounds validation, cancellation and emergency stop on Linux X11 (VERIFIED).
 - [ ] OS permission/consent checks on platforms that expose them (NOT STARTED).
 - [x] Controlled native integration tests on Linux X11 (VERIFIED).
-- [ ] Native macOS and Windows adapters (NOT STARTED).
+- [x] Native macOS and Windows adapters (VERIFIED).
+- [ ] Wayland native computer adapter (VERIFIED).
 
 Acceptance: in a controlled desktop session, Buddy can see the screen, operate the pointer/keyboard/windows and verify visible results. A mocked controller does not satisfy this milestone. The X11 host satisfies the input/window/capture transport checks, but the milestone remains in progress until screenshots reach a vision-capable model and the remaining platforms exist.
 
