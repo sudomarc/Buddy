@@ -9,9 +9,9 @@
 - memory: user-scoped contract and volatile in-memory reference implementation.
 - computer: typed desktop-control contract and validated tool registration for screenshots, pointer, mouse, keyboard and window operations.
 - computer-x11: first native host adapter implementing ComputerController on Linux X11 through xdotool, wmctrl and scrot, with a visible yad control banner and emergency stop.
-- cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together. The interactive TUI exposes `get_time` and approved, scoped read-only filesystem tools; a guarded X11 computer/vision path is available only for explicitly configured vision + tool-calling models. Non-interactive `run` remains without these interactive-only tools.
-- tui: the interactive terminal interface. It owns the conversational loop, a raw-mode line editor, arrow-key pickers, hidden key entry and the slash commands. It reads the same provider, credential and model stores the non-interactive commands use.
-- config: the CLI configuration layer. It owns the provider catalog, the non-secret `config.json`, the owner-only `auth.json` credential store and the credential resolution order.
+- cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together. The interactive TUI exposes `get_time` and approved, scoped read-only filesystem tools; a guarded X11 computer/vision path is available only for explicitly configured vision + tool-calling models. Non-interactive `run` remains without these interactive-only tools. It runs `tui`, `auth`, `providers`, `models`, `doctor`, `demo`, `run`, `version` and `help`.
+- tui: the interactive terminal interface. It owns the conversational loop, a raw-mode line editor, arrow-key pickers, hidden key entry and the slash commands. Saved provider credentials are loaded from the native OS credential service into an ephemeral in-memory session store; they are never persisted by the TUI.
+- config: the CLI configuration layer. It owns the provider catalog, non-secret `config.json`, native credential-vault integration, one-time legacy `auth.json` migration and the credential resolution order.
 - packaging: Debian package metadata, self-contained binary build (Node SEA), APT repository generation, and the static product site. These are build/release boundaries, not runtime modules.
 
 ## Computer Engine boundary
@@ -40,10 +40,15 @@ model pickers and the hidden key prompt on one shared key reader, so a key
 pressed while a picker is open is never dropped.
 
 Key entry is hidden: the terminal receives one asterisk per character, never the
-value. Credentials are written to `auth.json` inside a `0700` directory with
-`0600` permissions, through a temporary file and a rename, so an interrupted
-write cannot leave a half-written file. `config.json` holds no secret and is
-written with `0644`.
+value. On Linux, saved provider keys are stored through Secret Service using
+`secret-tool`; the CLI requires a verified keyring and fails closed when it is
+locked or unavailable. Windows and macOS vault backends are not enabled until
+their command-line secret handling and native integration are security-verified.
+Provider environment variables remain supported. The old owner-only `auth.json`
+is read only for a verified migration: each key is written and read back from
+the OS keyring, and the file is removed only after every key verifies. New CLI
+operations never write provider keys to `auth.json`. `config.json` holds no
+secret and is written with `0644`.
 
 When standard input is not a terminal the interface reads one command per line
 instead of drawing, and every picker becomes a numbered list. The same
@@ -69,7 +74,7 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - The OpenAI-compatible adapter is one compatibility protocol, not universal support for every vendor. Native Anthropic and Google adapters are not implemented yet.
 - Model pricing is not inferred from model identifiers.
 - Memory is volatile in this slice, not persistent or encrypted.
-- Provider credentials are stored in an owner-only file, not in an OS keychain, and the file is not encrypted at rest.
+- Linux provider credentials use the verified Secret Service adapter. A plaintext `auth.json` is migration input only and is never a runtime fallback. Windows/macOS native vaults are disabled until their adapters pass independent security review and native verification.
 - Tool schemas use Ajv's draft-07 dialect with standard format validation. Schemas that are invalid or use unsupported keywords are rejected when a tool is registered.
 - Confirmation-required actions use a one-time interactive TUI approval callback. The non-interactive runtime fails closed when no approval callback is provided.
 - No desktop or mobile UI exists yet; the terminal interface is the only interactive surface.
@@ -77,7 +82,7 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - The interactive CLI computer-control bridge currently supports Linux X11 only. It fails closed in Wayland sessions (including XWayland), macOS and Windows; native adapters for other platforms are not integrated into the TUI.
 - The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
 - The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
-- Screenshot-to-model transport is implemented in the guarded CLI work branch for validated PNG images; live native X11/provider verification and broader platform coverage remain outstanding.
+- Screenshot-to-model transport is implemented in the guarded CLI path for validated PNG images; live native X11/provider verification and broader platform coverage remain outstanding.
 - The CLI currently exposes `get_time`, approved read-only filesystem tools in the interactive TUI, and guarded native X11 computer tools only when the selected model is explicitly configured for vision and tool-calling. Browser automation, file writes/deletes, desktop-app integration and complete durable memory remain unimplemented or incomplete.
 - The packaged CLI supports Linux amd64 only. arm64 build support exists in the builder but is not built or tested by the release workflow.
 - Production signing key, public APT repository (`stable/main` amd64), and GitHub Pages deployment are configured and verified live for v0.1.3.
