@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { createHash, createCipheriv, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EncryptedMemoryStore } from "../dist/index.js";
@@ -224,5 +225,140 @@ test("encrypted memory store uses different keys per user", async () => {
     assert.equal(r2.content, "Same content");
   } finally {
     await cleanup();
+  }
+});
+test("encrypted fields use distinct AES-GCM nonces", async () => {
+  const { store, tempDir, cleanup } = await createTestSetup();
+  try {
+    await store.create({
+      id: "nonce-check",
+      userId: "user-1",
+      content: "Private content",
+      category: "fact",
+      source: "conversation",
+    });
+    const persisted = JSON.parse(await readFile(join(tempDir, "memory.json"), "utf8"));
+    const record = Object.values(persisted.records)[0];
+    const ivs = [record.contentIv, record.categoryIv, record.sourceIv];
+    assert.ok(ivs.every((iv) => typeof iv === "string" && Buffer.from(iv, "base64").length === 12));
+    assert.equal(new Set(ivs).size, 3, "each encrypted field must have a unique nonce");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("reading/listing records does not remove them from later persisted writes", async () => {
+  const { store, vault, tempDir, cleanup } = await createTestSetup();
+  let reopened;
+  try {
+    await store.create({ id: "mem-1", userId: "user-1", content: "First record", category: "fact" });
+    await store.create({ id: "mem-2", userId: "user-1", content: "Second record", category: "fact" });
+
+    assert.equal((await store.get("user-1", "mem-1")).content, "First record");
+    assert.equal((await store.list("user-1")).length, 2);
+
+    await store.create({ id: "mem-3", userId: "user-1", content: "Third record", category: "fact" });
+    await store.close();
+
+    reopened = new EncryptedMemoryStore({
+      dataPath: join(tempDir, "memory.json"),
+      vault,
+      appName: "buddy-test",
+    });
+    await reopened.initialize();
+    const persisted = await reopened.list("user-1");
+    assert.equal(persisted.length, 3);
+    assert.deepEqual(new Set(persisted.map((record) => record.id)), new Set(["mem-1", "mem-2", "mem-3"]));
+  } finally {
+    await reopened?.close();
+    await cleanup();
+  }
+});
+
+test("legacy version-1 records with a shared IV remain readable", async () => {
+  const { store, vault, tempDir, cleanup } = await createTestSetup();
+  try {
+    const userId = "legacy-user";
+    const id = "legacy-record";
+    const key = randomBytes(32);
+    const keyId = `memory-key-buddy-test-${userId}`;
+    const timestamp = new Date().toISOString();
+    await vault.set({
+      id: keyId,
+      label: "legacy memory test key",
+      secret: key.toString("base64"),
+      metadata: { purpose: "memory-encryption", userId },
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+
+    const recordKey = createHash("sha256").update(key).update(userId).update(id).digest();
+    const iv = randomBytes(12);
+    const encrypt = (value) => {
+      const cipher = createCipheriv("aes-256-gcm", recordKey, iv);
+      const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+      return { ciphertext: ciphertext.toString("base64"), tag: cipher.getAuthTag().toString("base64") };
+    };
+    const encryptedContent = encrypt("Legacy encrypted content");
+    const encryptedCategory = encrypt("fact");
+    const encryptedSource = encrypt("legacy-source");
+    const legacy = {
+      version: 1,
+      records: {
+        [`${userId}\\u0000${id}`]: {
+          id,
+          userId,
+          content: encryptedContent.ciphertext,
+          contentTag: encryptedContent.tag,
+          category: encryptedCategory.ciphertext,
+          categoryTag: encryptedCategory.tag,
+          source: encryptedSource.ciphertext,
+          sourceTag: encryptedSource.tag,
+          iv: iv.toString("base64"),
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      },
+    };
+    await writeFile(join(tempDir, "memory.json"), JSON.stringify(legacy), "utf8");
+    await store.close();
+    await store.initialize();
+
+    const record = await store.get(userId, id);
+    assert.equal(record.content, "Legacy encrypted content");
+    assert.equal(record.category, "fact");
+    assert.equal(record.source, "legacy-source");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("memory key lookup failures never create or overwrite a replacement key", async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), "buddy-key-fail-"));
+  try {
+    for (const response of [
+      { ok: false, error: { code: "locked", message: "Vault is locked" } },
+      { ok: true, value: { id: "memory-key", secret: "malformed-key" } },
+    ]) {
+      let setCalls = 0;
+      const vault = {
+        get: async () => response,
+        set: async () => { setCalls += 1; return { ok: true }; },
+      };
+      const store = new EncryptedMemoryStore({
+        dataPath: join(tempDir, `memory-${setCalls}.json`),
+        vault,
+        appName: "buddy-test",
+      });
+      await store.initialize();
+      await assert.rejects(
+        store.create({ id: "mem-1", userId: "user-1", content: "Do not replace my key", category: "fact" }),
+        /locked|invalid|refusing/i,
+      );
+      assert.equal(setCalls, 0);
+      await store.close();
+    }
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
   }
 });
