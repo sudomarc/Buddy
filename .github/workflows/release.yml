@@ -44,11 +44,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Upgrade npm to support workspaces
-        run: npm install -g npm@10.9.9
-
       - name: Install dependencies
-        run: npm install
+        run: npm install --workspaces --include-workspace-root
 
       - name: Verify the tag matches the canonical version
         run: node scripts/check-release-tag.mjs "$RELEASE_TAG"
