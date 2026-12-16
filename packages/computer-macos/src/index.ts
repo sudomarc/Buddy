@@ -55,7 +55,7 @@ export class MacOSComputerController implements ComputerController {
       mimeType: "image/png",
       base64: buffer.toString("base64"),
       capturedAt: new Date().toISOString(),
-    });
+    };
   }
 
   async movePointer(point: { x: number; y: number }, _context: ToolContext): Promise<void> {
