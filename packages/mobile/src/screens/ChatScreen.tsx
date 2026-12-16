@@ -25,6 +25,7 @@ export function ChatScreen({ navigation, route }: ChatScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const flatListRef = useRef<FlatList<Message>>(null);
+  const inputRef = useRef<TextInput>(null);
 
   const provider = useProviders().providers.find(p => p.id === useProviders().selectedProvider?.id);
   const modelId = route.params?.modelId || useProviders().selectedModel;
@@ -120,9 +121,8 @@ export function ChatScreen({ navigation, route }: ChatScreenProps) {
             placeholderTextColor="#999"
             multiline
             maxLength={4000}
-            disabled={isLoading || !provider || !modelId}
+            editable={!isLoading && !!provider && !!modelId}
             autoFocus
-            ref={inputRef}
             onFocus={scrollToBottom}
           />
           <TouchableOpacity
@@ -135,6 +135,7 @@ export function ChatScreen({ navigation, route }: ChatScreenProps) {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+    </View>
     );
 
   if (!isAuthenticated) {
@@ -164,17 +165,17 @@ export function ChatScreen({ navigation, route }: ChatScreenProps) {
       <FlatList
         ref={flatListRef}
         data={messages}
-        renderItem={({ item }) => renderMessage(item)}
+        renderItem={renderMessage}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.messagesContainer}
         onContentSizeChange={scrollToBottom}
         inverted
-        ListFooterComponent={isLoading && (
+        ListFooterComponent={isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color="#007AFF" />
             <Text style={styles.loadingText}>Thinking...</Text>
           </View>
-        )}
+        ) : null}
       />
 
       {error && (
@@ -196,12 +197,12 @@ export function ChatScreen({ navigation, route }: ChatScreenProps) {
             placeholder="Type a message..."
             multiline
             maxLength={4000}
-            onKeyPress={({ nativeEvent }) => {
+            onKeyPress={({ nativeEvent }: any) => {
               if (nativeEvent.key === "Enter" && !nativeEvent.shiftKey) {
                 handleSend();
               }
             }}
-            disabled={isLoading}
+            editable={!isLoading}
           />
           <TouchableOpacity
             style={styles.sendButton}
@@ -313,4 +314,24 @@ const styles = StyleSheet.create({
     color: "#888",
     textAlign: "center",
   },
-};
+  loadingContainer: {
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: "#888",
+  },
+  errorBanner: {
+    padding: 12,
+    backgroundColor: "#fee",
+    borderBottomWidth: 1,
+    borderBottomColor: "#fcc",
+  },
+  errorText: {
+    fontSize: 14,
+    color: "#c00",
+  },
+});
