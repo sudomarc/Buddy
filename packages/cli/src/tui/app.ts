@@ -56,13 +56,19 @@ export async function runTui(options: TuiOptions): Promise<number> {
   const persist = async (): Promise<void> => {
     await writeConfig(state.config, env);
   };
-  const context: CommandContext = { state, io, env, persist };
+  const context: CommandContext = { state, io, env, persist, ...(credentialVault ? { credentialVault } : {}) };
   printBanner(context, options.version);
 
-  if (!interactive) return runScripted(context);
+  if (!interactive) {
+    try { return await runScripted(context); }
+    finally { await credentialVault?.close(); }
+  }
 
   const reader = io.keys;
-  if (!reader) return runScripted(context);
+  if (!reader) {
+    try { return await runScripted(context); }
+    finally { await credentialVault?.close(); }
+  }
   const restoreRaw = enterRawMode(input);
   let computerController: X11ComputerController | undefined;
   const isWaylandSession = env.XDG_SESSION_TYPE?.toLowerCase() === "wayland" || Boolean(env.WAYLAND_DISPLAY);
@@ -108,6 +114,7 @@ export async function runTui(options: TuiOptions): Promise<number> {
     reader.close();
     await computerController?.dispose();
     restoreRaw();
+    await credentialVault?.close();
     output.write("\n");
   }
   return 0;
