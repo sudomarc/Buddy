@@ -37,7 +37,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     providerId: input.provider.id,
     ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
   });
-  const { tools, policy } = createTools();
+  const { tools, policy } = createTools({ enableFilesystem: true });
   const runtime = new AgentRuntime(provider, tools, policy, 8);
   return runtime.run({
     userId: "local-tui",
