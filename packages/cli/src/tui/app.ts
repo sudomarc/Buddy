@@ -184,6 +184,7 @@ async function runTurn(context: CommandContext, prompt: string, reader: KeyReade
       messages,
       signal: controller.signal,
       onEvent,
+      ...(reader === undefined ? {} : { enableFilesystem: true }),
       onToolApproval: (request) => promptToolApproval(request.toolName, request.arguments, {
         input: io.input,
         output: io.output,
