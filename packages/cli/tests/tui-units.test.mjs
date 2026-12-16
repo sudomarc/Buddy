@@ -93,7 +93,7 @@ test('emergency /stop is consumed while another input consumer is waiting', asyn
   const unsubscribe = reader.onEmergencyCommand('/stop', () => { stopped += 1; });
   try {
     const pending = reader.next();
-    input.emit('data', Buffer.from('/stop\\r'));
+    input.emit('data', Buffer.from('/stop\r'));
     assert.equal(stopped, 1);
     input.emit('data', Buffer.from('x'));
     assert.deepEqual(await pending, { name: 'char', char: 'x' });
@@ -109,7 +109,7 @@ test('non-matching slash input is returned to the ordinary key queue', async () 
   const unsubscribe = reader.onEmergencyCommand('/stop', () => assert.fail('unexpected emergency command'));
   try {
     const pending = reader.next();
-    input.emit('data', Buffer.from('/no\\r'));
+    input.emit('data', Buffer.from('/no\r'));
     assert.deepEqual(await pending, { name: 'char', char: '/' });
     assert.deepEqual(await reader.next(), { name: 'char', char: 'n' });
     assert.deepEqual(await reader.next(), { name: 'char', char: 'o' });

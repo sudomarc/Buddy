@@ -17,7 +17,7 @@ export const COMPUTER_TOOL_RISK: Readonly<Record<string, ToolRisk>> = Object.fre
   computer_press_keys: "destructive",
 });
 
-/** Read-only tools that stay available in observation mode. Capture stays on ask: it sends the image to the provider. */
+/** Only window listing is allowed in observation mode; capture would transmit screen content to the provider. */
 const OBSERVATION_READ_ONLY = new Set(["computer_list_windows"]);
 
 export function isComputerMode(value: unknown): value is ComputerMode {
@@ -29,7 +29,7 @@ export function isComputerMode(value: unknown): value is ComputerMode {
  *
  * - libre: allow; destructive risk still requires confirmation via PermissionPolicy.
  * - demande: routine allowed; sensitive and destructive asked.
- * - observation: only read-only tools allowed (capture asked); all actions denied.
+ * - observation: only window listing is allowed; captures and actions are denied.
  */
 export function computerPermissions(mode: ComputerMode): ToolPermission[] {
   return Object.entries(COMPUTER_TOOL_RISK).map(([toolName, risk]) => {

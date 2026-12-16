@@ -209,7 +209,7 @@ async function runTurn(
       ? " This interactive turn has read-only filesystem tools scoped to the current working directory. You may inspect file contents, list one directory level, inspect metadata and search names. Every filesystem call requires separate one-time user approval; never imply that these tools can write, delete or execute files."
       : " This turn has no filesystem tools and cannot inspect local files.")
     + (computerEnabled
-      ? " This turn also has guarded X11 screenshot and computer-control tools. A fresh screenshot must precede each individual desktop action. Every computer action requires separate explicit approval, and screenshots are transmitted to the configured model provider."
+      ? " This turn also has guarded X11 screenshot and computer-control tools. A fresh screenshot must precede each individual desktop action. Each operation is checked against the selected permission mode; operations that require approval are confirmed once per call. Screenshots are transmitted to the configured model provider."
       : " Do not claim desktop control or vision access unless those tools are actually present.");
 
   const messages = [
