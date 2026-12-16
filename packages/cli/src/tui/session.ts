@@ -4,6 +4,8 @@ import {
   type AgentRunEvent,
   type ChatMessage,
   type ToolApprovalRequest,
+  type ComputerController,
+  type ModelCapability,
 } from "@buddy/core";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { createTools } from "../tools.js";
@@ -19,6 +21,7 @@ export interface AgentTurnInput {
   onToolApproval?: (request: ToolApprovalRequest) => Promise<boolean>;
   /** Enable filesystem tools only from the interactive TUI. */
   enableFilesystem?: boolean;
+  computerController?: ComputerController;
 }
 
 export interface AgentTurnResult {
@@ -39,7 +42,14 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     providerId: input.provider.id,
     ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
   });
-  const { tools, policy } = createTools({ enableFilesystem: true });
+  const modelCapabilities = input.provider.modelCapabilities?.[input.model] ?? [];
+  const computerEnabled = input.computerController !== undefined
+    && modelCapabilities.includes("vision")
+    && modelCapabilities.includes("tool-calling");
+  const { tools, policy } = createTools({
+    enableFilesystem: input.enableFilesystem === true,
+    ...(computerEnabled ? { computerController: input.computerController } : {}),
+  });
   const runtime = new AgentRuntime(provider, tools, policy, 8);
   return runtime.run({
     userId: "local-tui",
@@ -48,5 +58,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     ...(input.signal === undefined ? {} : { signal: input.signal }),
     ...(input.onEvent === undefined ? {} : { onEvent: input.onEvent }),
     ...(input.onToolApproval === undefined ? {} : { onToolApproval: input.onToolApproval }),
+    modelCapabilities: modelCapabilities as ModelCapability[],
   });
 }

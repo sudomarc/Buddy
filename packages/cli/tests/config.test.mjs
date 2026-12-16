@@ -145,3 +145,35 @@ test('a configured endpoint overrides a built-in provider', () => {
   assert.equal(resolveProviderDefinition(config, 'unknown'), undefined);
   assert.ok(listProviders(config).some((entry) => entry.id === 'openai'));
 });
+
+test('per-model capabilities are persisted and resolved without inferring from model names', async () => {
+  const { env } = await tempConfigDir();
+  const capabilities = ['chat', 'tool-calling', 'vision'];
+  await writeConfig({
+    version: 1,
+    provider: 'custom',
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    providers: {
+      custom: {
+        baseUrl: 'https://provider.example.test/v1',
+        modelCapabilities: { 'nvidia/nemotron-3.5-super-vl-120b-a12b': capabilities },
+      },
+    },
+  }, env);
+  const config = await readConfig(env);
+  const provider = resolveProviderDefinition(config, 'custom');
+  assert.deepEqual(provider.modelCapabilities['nvidia/nemotron-3.5-super-vl-120b-a12b'], capabilities);
+  assert.deepEqual(listProviders(config).find((entry) => entry.id === 'custom').modelCapabilities['nvidia/nemotron-3.5-super-vl-120b-a12b'], capabilities);
+});
+
+test('configuration rejects unknown or malformed model capabilities', async () => {
+  const { env } = await tempConfigDir();
+  await assert.rejects(writeConfig({
+    version: 1,
+    providers: { custom: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: { model: ['vision-ish'] } } },
+  }, env), /invalid capabilities/i);
+  await assert.rejects(writeConfig({
+    version: 1,
+    providers: { custom: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: [] } },
+  }, env), /invalid modelCapabilities/i);
+});

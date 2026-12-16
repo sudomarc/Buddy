@@ -100,9 +100,14 @@ export async function promptToolApproval(
     return false;
   }
 
+  const disclosure = toolName === "computer_capture_screen"
+    ? "This captures your desktop and sends the image to the configured model provider.\n"
+    : toolName.startsWith("computer_")
+      ? "This performs a real action on your desktop. Approve only if the target and effect are correct.\n"
+      : "";
   options.output.write(
     options.styler.danger("Permission required: ") + toolName + "\n"
-    + options.styler.muted("Review these exact arguments. Approval applies to this call only.\n")
+    + options.styler.muted(disclosure + "Review these exact arguments. Approval applies to this call only.\n")
     + rendered + "\n",
   );
   const answer = await promptText("Approve this action once? [y/N]", options);

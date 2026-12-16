@@ -1,3 +1,5 @@
+import type { ModelCapability } from "@buddy/core";
+
 /**
  * Built-in provider catalog.
  *
@@ -21,6 +23,8 @@ export interface ProviderDefinition {
   note: string;
   /** Protocol adapter to use for this provider. */
   protocol: ProviderProtocol;
+  /** Explicit per-model capability overrides; nothing is inferred from model names. */
+  modelCapabilities?: Record<string, ModelCapability[]>;
 }
 
 export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [

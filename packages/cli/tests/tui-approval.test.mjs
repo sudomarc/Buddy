@@ -58,3 +58,25 @@ test("aborting a pending key read releases the reader for the next prompt", asyn
   assert.equal((await next).char, "y");
   keys.close();
 });
+
+test("screenshot approval explicitly discloses provider transmission", async () => {
+  const input = new EventEmitter();
+  const output = { value: "" };
+  const keys = new KeyReader(input);
+  const pending = promptToolApproval("computer_capture_screen", {}, makePrompt(input, output, keys));
+  input.emit("data", "n\n");
+  assert.equal(await pending, false);
+  assert.match(output.value, /sends the image to the configured model provider/i);
+  keys.close();
+});
+
+test("computer action approval identifies the real desktop effect", async () => {
+  const input = new EventEmitter();
+  const output = { value: "" };
+  const keys = new KeyReader(input);
+  const pending = promptToolApproval("computer_click_pointer", { button: "left" }, makePrompt(input, output, keys));
+  input.emit("data", "n\n");
+  assert.equal(await pending, false);
+  assert.match(output.value, /real action on your desktop/i);
+  keys.close();
+});

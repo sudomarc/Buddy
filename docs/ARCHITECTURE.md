@@ -9,7 +9,7 @@
 - memory: user-scoped contract and volatile in-memory reference implementation.
 - computer: typed desktop-control contract and validated tool registration for screenshots, pointer, mouse, keyboard and window operations.
 - computer-x11: first native host adapter implementing ComputerController on Linux X11 through xdotool, wmctrl and scrot, with a visible yad control banner and emergency stop.
-- cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together, exposes read-only `get_time`, and runs `tui`, `auth`, `providers`, `models`, `doctor`, `demo`, `run`, `version` and `help`.
+- cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together. The interactive TUI exposes `get_time` and approved, scoped read-only filesystem tools; a guarded X11 computer/vision path is available only for explicitly configured vision + tool-calling models. Non-interactive `run` remains without these interactive-only tools.
 - tui: the interactive terminal interface. It owns the conversational loop, a raw-mode line editor, arrow-key pickers, hidden key entry and the slash commands. It reads the same provider, credential and model stores the non-interactive commands use.
 - config: the CLI configuration layer. It owns the provider catalog, the non-secret `config.json`, the owner-only `auth.json` credential store and the credential resolution order.
 - packaging: Debian package metadata, self-contained binary build (Node SEA), APT repository generation, and the static product site. These are build/release boundaries, not runtime modules.
@@ -24,14 +24,12 @@ The initial tool adapter exposes screen capture (full screen or region), pointer
 
 All computer tools are classified as sensitive. The permission policy defaults to deny, so no computer action runs until the user explicitly grants the relevant tool permission. Arguments are validated against the registered JSON Schema and then by computer-specific checks before dispatch. The X11 host additionally enforces display/window bounds, cancellation and the visible emergency stop. X11 has no per-application screen-recording or accessibility consent model comparable to macOS, so the adapter cannot request or verify an OS-level grant; this limitation is documented rather than simulated.
 
-Screen captures contain image bytes, but the provider message contract currently supports text only. Vision transport and model capability checks must be implemented before screenshots can be sent to a model for visual reasoning. Returning screenshot bytes from a tool is not end-to-end computer vision.
+Provider messages support image parts, and the OpenAI-compatible adapter serializes base64 images to data URLs. The interactive CLI work branch connects the X11 capture tool to that image path with strict PNG validation and explicit model capability configuration. The runtime requires a fresh screenshot from a previous model step before each individual computer action, with a 30-second expiry and one action per capture. Native X11 + live-provider end-to-end verification is still required.
 
 ## CLI and release boundary
 
 `@buddy/cli` is a thin composition layer over `@buddy/core`. It validates its own
-arguments strictly, rejects unknown or repeated options, registers only the
-read-only `get_time` tool with an explicit routine-risk allow rule. All other
-tools remain unavailable and default-deny. Errors do not print stack traces
+arguments strictly, rejects unknown or repeated options, registers `get_time` by default. The interactive TUI additionally composes scoped, read-only filesystem tools with one-time approval; a separate X11 controller is composed only when explicitly declared model capabilities and a visible stop indicator are available. Non-interactive commands remain without these interactive tools. Errors do not print stack traces
 unless `BUDDY_DEBUG=1`, and diagnostics never print credential values.
 
 ## Terminal interface boundary
@@ -73,13 +71,13 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - Memory is volatile in this slice, not persistent or encrypted.
 - Provider credentials are stored in an owner-only file, not in an OS keychain, and the file is not encrypted at rest.
 - Tool schemas use Ajv's draft-07 dialect with standard format validation. Schemas that are invalid or use unsupported keywords are rejected when a tool is registered.
-- Confirmation-required actions stop the agent. A confirmation UI/approval callback is not implemented yet.
+- Confirmation-required actions use a one-time interactive TUI approval callback. The non-interactive runtime fails closed when no approval callback is provided.
 - No desktop or mobile UI exists yet; the terminal interface is the only interactive surface.
 - The terminal interface draws with ANSI escapes and assumes a terminal that understands them; it has no fallback rendering for very limited terminals.
 - Native computer control currently supports Linux X11 only. Wayland-native windows, macOS and Windows adapters are not implemented. Wayland sessions can opt in to controlling XWayland clients only.
 - The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
 - The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
-- Screenshot bytes are not yet transported to vision-capable models.
+- Screenshot-to-model transport is implemented in the guarded CLI work branch for validated PNG images; live native X11/provider verification and broader platform coverage remain outstanding.
 - The CLI exposes only `get_time`; desktop-control tools and persistent memory are not wired into it.
 - The packaged CLI supports Linux amd64 only. arm64 build support exists in the builder but is not built or tested by the release workflow.
 - Production signing key, public APT repository (`stable/main` amd64), and GitHub Pages deployment are configured and verified live for v0.1.3.
