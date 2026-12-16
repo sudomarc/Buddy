@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CredentialVault, VaultOptions, VaultFactory } from "./types.js";
 import { createSecretServiceVault } from "./secret-service.js";
-import { createWinCredVault } from "./wincred.js";
-import { createKeychainVault } from "./keychain.js";
-import { FileVault, type FileVaultConfig } from "./file-vault.js";
+import type { FileVaultConfig } from "./file-vault.js";
 
 export type NativeVaultBackend = "secret-service" | "wincred" | "keychain";
 
@@ -128,21 +126,19 @@ async function verifyVault(vault: CredentialVault): Promise<void> {
   }
 }
 
-/** Create a specific backend. FileVault remains available for isolated tests only. */
+/** Create only backend integrations that have passed the current security gate. */
 export async function createVaultByName(
-  backend: NativeVaultBackend | "file",
+  backend: NativeVaultBackend,
   options: VaultOptions,
-  fileConfig: FileVaultConfig,
+  _fileConfig?: FileVaultConfig,
 ): Promise<CredentialVault | null> {
   switch (backend) {
     case "secret-service":
       return process.platform === "linux" ? createSecretServiceVault(options) : null;
     case "wincred":
-      return process.platform === "win32" ? createWinCredVault(options) : null;
     case "keychain":
-      return process.platform === "darwin" ? createKeychainVault(options) : null;
-    case "file":
-      return new FileVault(options, fileConfig);
+      // Existing adapters still require security fixes and native host tests.
+      return null;
   }
 }
 
