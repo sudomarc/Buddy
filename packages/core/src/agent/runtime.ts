@@ -3,7 +3,7 @@ import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
 import { RecoveryManager, createRecoveryManager, InMemoryOperationStore } from "./recovery/index.js";
-import { ConfirmationUI, TerminalConfirmationUI, ConfirmationContext, ConfirmationRiskLevel, DEFAULT_CONFIRMATION_POLICY } from "./confirmation/index.js";
+import type { ConfirmationUI, ConfirmationContext, ConfirmationRiskLevel } from "./confirmation/index.js";
 import { TaskScheduler, createTaskScheduler } from "./scheduler/index.js";
 
 /** Progress events emitted while an agent run is in flight. */
@@ -57,7 +57,7 @@ export class ToolApprovalDeniedError extends Error {
 
 export class AgentRuntime {
   private readonly recoveryManager: RecoveryManager;
-  private readonly confirmationUI: ConfirmationUI;
+  private readonly confirmationUI?: ConfirmationUI;
   private readonly scheduler: TaskScheduler;
 
   constructor(
@@ -73,7 +73,7 @@ export class AgentRuntime {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
     this.recoveryManager = recoveryManager ?? createRecoveryManager({});
-    this.confirmationUI = confirmationUI ?? new TerminalConfirmationUI(DEFAULT_CONFIRMATION_POLICY);
+    this.confirmationUI = confirmationUI;
     this.scheduler = scheduler ?? createTaskScheduler({ persistTasks: false });
   }
 
@@ -83,7 +83,7 @@ export class AgentRuntime {
   }
 
   /** Get the confirmation UI for external access. */
-  getConfirmationUI(): ConfirmationUI {
+  getConfirmationUI(): ConfirmationUI | undefined {
     return this.confirmationUI;
   }
 
@@ -228,22 +228,24 @@ export class AgentRuntime {
           }
           const argumentsForExecution = structuredClone(call.arguments);
           if (decision.requiresConfirmation) {
-            // Build confirmation context from tool risk and arguments
-            const confirmationContext = buildConfirmationContext(call.name, tool.risk, argumentsForExecution, decision.reason);
+            // Keep sensitive computer input out of UI metadata, callbacks and operation history.
+            const safeArguments = redactSensitiveToolArguments(call.name, argumentsForExecution);
+            const confirmationContext = buildConfirmationContext(call.name, tool.risk, safeArguments, decision.reason);
 
-            // Use confirmation UI if no onToolApproval callback is provided
             let approved: boolean;
             if (options.onToolApproval) {
               approved = await options.onToolApproval({
                 toolName: call.name,
-                arguments: structuredClone(argumentsForExecution),
+                arguments: structuredClone(safeArguments),
                 risk: tool.risk,
                 reason: decision.reason,
               });
-            } else {
-              // Use built-in confirmation UI
+            } else if (this.confirmationUI) {
               const result = await this.confirmationUI.requestConfirmation(confirmationContext);
               approved = result.confirmed;
+            } else {
+              // Non-interactive runtimes must fail closed instead of opening a hidden prompt or waiting on stdin.
+              throw new ToolApprovalRequiredError(call.name, decision.reason);
             }
 
             if (!approved) throw new ToolApprovalDeniedError(call.name);
@@ -258,20 +260,23 @@ export class AgentRuntime {
             `Execute tool: ${call.name}`,
             {
               toolName: call.name,
-              arguments: argumentsForExecution,
+              arguments: redactSensitiveToolArguments(call.name, argumentsForExecution),
+              retryable: !call.name.startsWith("computer_"),
               metadata: { step, callId: call.id },
             }
           );
           activeOperationIds.push(operationId);
 
           try {
-            emit?.({ type: "tool-call", name: call.name, arguments: argumentsForExecution });
+            emit?.({ type: "tool-call", name: call.name, arguments: redactSensitiveToolArguments(call.name, argumentsForExecution) });
             const result = await tool.execute(argumentsForExecution, context);
 
             // Update operation on success
             await this.recoveryManager.updateOperation(operationId, {
               status: "completed",
-              result,
+              result: call.name === "computer_capture_screen"
+                ? { omitted: true, reason: "Screenshot bytes are excluded from operation history." }
+                : result,
             });
 
             if (call.name === "computer_capture_screen") {
@@ -322,6 +327,21 @@ export class AgentRuntime {
       }
     }
   }
+}
+
+/**
+ * Remove user-entered computer input before exposing it to UI metadata or
+ * persisting it for recovery. Computer actions are not replayable.
+ */
+function redactSensitiveToolArguments(toolName: string, args: Record<string, unknown>): Record<string, unknown> {
+  const safe = structuredClone(args);
+  if (toolName === "computer_type_text" && typeof safe.text === "string") {
+    safe.text = `[redacted ${safe.text.length} characters]`;
+  }
+  if (toolName === "computer_press_keys" && Array.isArray(safe.keys)) {
+    safe.keys = [`[redacted ${safe.keys.length} keys]`];
+  }
+  return safe;
 }
 
 /**

@@ -110,3 +110,22 @@ test('Recovery manager handles operations without windowId', async () => {
   assert.strictEqual(result.success, true);
   assert.ok(result.operationId || result.newOperationId);
 });
+
+test('Recovery manager fails closed when a window cannot be validated', async () => {
+  const store = new InMemoryOperationStore();
+  const recoveryManager = createRecoveryManager({ autoRecoverOnStartup: false }, store);
+  const operationId = await recoveryManager.startOperation(
+    'browser_action',
+    'Click a control in a window',
+    {
+      toolName: 'computer_click_pointer',
+      arguments: { x: 1, y: 1 },
+      metadata: { windowId: 'unknown-window' },
+    },
+  );
+  await recoveryManager.updateOperation(operationId, { status: 'interrupted' });
+
+  const result = await recoveryManager.retryOperation(operationId);
+  assert.equal(result.success, false);
+  assert.match(result.error, /window no longer exists/i);
+});

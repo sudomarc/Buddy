@@ -88,15 +88,15 @@ export class RecoveryManager extends EventEmitter {
   /** Validate if a window exists. */
   async validateWindow(windowId: string): Promise<boolean> {
     if (!this.computerController) {
-      // If no computer controller, assume window exists
-      return true;
+      // A window-bound recovery cannot be validated without its native controller.
+      return false;
     }
     try {
       const windows = await this.computerController.listWindows({} as any);
       return windows.some((w: ComputerWindow) => w.id === windowId);
     } catch {
-      // If error, assume window might exist
-      return true;
+      // A failed window query is not evidence that the target still exists.
+      return false;
     }
   }
 
@@ -223,6 +223,10 @@ export class RecoveryManager extends EventEmitter {
 
     if (operation.status !== "failed" && operation.status !== "interrupted") {
       return { success: false, operationId, error: "Operation is not in a retryable state" };
+    }
+
+    if (!operation.retryable) {
+      return { success: false, operationId, error: "Operation is not marked as retryable" };
     }
 
     if (operation.retryCount >= operation.maxRetries) {

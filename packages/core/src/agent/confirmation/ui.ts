@@ -12,7 +12,7 @@ const DEFAULT_CONFIRMATION_TIMEOUT_MS = 30000;
 
 /** Default confirmation policy. */
 const DEFAULT_CONFIRMATION_POLICY: ConfirmationPolicy = {
-  requireConfirmationFor: ["high", "critical"],
+  requireConfirmationFor: ["medium", "high", "critical"],
   autoApproveActions: [],
   autoDenyActions: [],
   maxConfirmationsPerSession: 50,
@@ -30,22 +30,15 @@ export class TerminalConfirmationUI implements ConfirmationUI {
   }
 
   /** Check if confirmation is required for an action. */
-  private requiresConfirmation(context: any): boolean {
-    // Check if action is auto-approved
-    if (this.policy.autoApproveActions.includes(context.actionType)) {
-      return false;
-    }
-    // Check if action is auto-denied
-    if (this.policy.autoDenyActions.includes(context.actionType)) {
-      return false;
-    }
-    // Check if risk level requires confirmation
-    const riskLevels = ["low", "medium", "high", "critical"];
+  private requiresConfirmation(context: ConfirmationContext): boolean {
+    const riskLevels: ConfirmationRiskLevel[] = ["low", "medium", "high", "critical"];
     const contextRiskIndex = riskLevels.indexOf(context.riskLevel);
-    const policyRiskIndex = riskLevels.indexOf(
-      this.policy.requireConfirmationFor[0] || "high"
-    );
-    return contextRiskIndex >= policyRiskIndex;
+    // Unknown risk values fail closed.
+    if (contextRiskIndex < 0) return true;
+    const requiredLevels = this.policy.requireConfirmationFor
+      .map((level) => riskLevels.indexOf(level))
+      .filter((level) => level >= 0);
+    return requiredLevels.some((level) => contextRiskIndex >= level);
   }
 
   /** Check if we've exceeded the confirmation limit for this session. */
@@ -59,10 +52,13 @@ export class TerminalConfirmationUI implements ConfirmationUI {
     return this.confirmationCount >= this.policy.maxConfirmationsPerSession;
   }
 
-  async requestConfirmation(context: any): Promise<any> {
-    // Check if confirmation is required
-    if (!this.requiresConfirmation(context)) {
-      return { confirmed: true, timestamp: new Date().toISOString(), userId: "system" };
+  async requestConfirmation(context: ConfirmationContext): Promise<ConfirmationResult> {
+    const timestamp = new Date().toISOString();
+    if (this.policy.autoDenyActions.includes(context.actionType)) {
+      return { confirmed: false, reason: "Action denied by confirmation policy.", timestamp, userId: "system" };
+    }
+    if (this.policy.autoApproveActions.includes(context.actionType) || !this.requiresConfirmation(context)) {
+      return { confirmed: true, timestamp, userId: "system" };
     }
 
     // Check session limit
@@ -187,12 +183,9 @@ export class GUIConfirmationUI implements ConfirmationUI {
 
   constructor(private getMainWindow?: () => import("electron").BrowserWindow | null) {}
 
-  async requestConfirmation(context: any): Promise<any> {
-    // For low/medium risk, auto-approve
-    if (context.riskLevel === "low" || context.riskLevel === "medium") {
-      return { confirmed: true, timestamp: new Date().toISOString(), userId: "user" };
-    }
-
+  async requestConfirmation(context: ConfirmationContext): Promise<ConfirmationResult> {
+    // The runtime calls this only when its permission policy requires approval.
+    // Never auto-approve sensitive/medium-risk actions at the UI boundary.
     // For high/critical risk, send IPC request to renderer
     const mainWindow = this.getMainWindow?.();
     if (!mainWindow || mainWindow.isDestroyed()) {

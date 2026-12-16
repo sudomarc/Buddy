@@ -257,3 +257,18 @@ test('AgentRuntime handles interrupted operations', async () => {
       `Operation ${op.id} should be interrupted or failed, got ${op.status}`);
   }
 });
+
+test('RecoveryManager refuses to retry operations explicitly marked non-retryable', async () => {
+  const store = new InMemoryOperationStore();
+  const recoveryManager = createRecoveryManager({ autoRecoverOnStartup: false }, store);
+  const operationId = await recoveryManager.startOperation('tool_execution', 'Type into desktop', {
+    toolName: 'computer_type_text',
+    arguments: { text: '[redacted]' },
+    retryable: false,
+  });
+  await recoveryManager.updateOperation(operationId, { status: 'interrupted' });
+
+  const result = await recoveryManager.retryOperation(operationId);
+  assert.equal(result.success, false);
+  assert.match(result.error, /not marked as retryable/i);
+});

@@ -3,8 +3,7 @@ import {
   type ChatMessage,
   type MessageContentPart,
   createRecoveryManager,
-  FileOperationStore,
-  TerminalConfirmationUI,
+  createFileOperationStore,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
 import { writeOut, writeErr } from "./output.js";
@@ -25,8 +24,8 @@ export interface RunPromptOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-function getCliDataDir(): string {
-  const envDir = process.env.BUDDY_DATA_DIR;
+function getCliDataDir(env: NodeJS.ProcessEnv = process.env): string {
+  const envDir = env.BUDDY_DATA_DIR;
   if (envDir) return envDir;
   return join(homedir(), ".buddy", "cli");
 }
@@ -57,26 +56,25 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   messages.push({ role: "user", content: options.prompt });
 
   // Create recovery manager with file-based persistence for CLI
-  const dataDir = getCliDataDir();
-  const operationStore = new FileOperationStore(dataDir);
+  const dataDir = getCliDataDir(options.env ?? process.env);
+  const operationStore = createFileOperationStore(dataDir);
   const recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
 
-  // Start recovery manager to load persisted operations and recover interrupted ones
-  await recoveryManager.start();
-
-  // Create terminal confirmation UI for CLI
-  const confirmationUI = new TerminalConfirmationUI();
-
-  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager, confirmationUI);
-  const result = await buddy.run({
-    userId: "local-cli",
-    model,
-    messages,
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  });
-
-  // Stop recovery manager
-  await recoveryManager.stop();
+  // Always stop the cleanup timer, including when provider requests or tool calls fail.
+  const result = await (async () => {
+    try {
+      await recoveryManager.start();
+      const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager);
+      return await buddy.run({
+        userId: "local-cli",
+        model,
+        messages,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      });
+    } finally {
+      await recoveryManager.stop();
+    }
+  })();
 
   if (options.json) {
     writeOut(JSON.stringify({

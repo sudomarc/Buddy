@@ -212,3 +212,22 @@ test('AgentRuntime throws ToolApprovalDeniedError when user denies', async () =>
     assert.ok(e.message.includes('file_delete'));
   }
 });
+
+test('TerminalConfirmationUI denies actions listed in autoDenyActions', async () => {
+  const ui = new TerminalConfirmationUI({
+    requireConfirmationFor: ['medium', 'high', 'critical'],
+    autoApproveActions: [],
+    autoDenyActions: ['file_delete'],
+    maxConfirmationsPerSession: 50,
+    confirmationTimeoutMs: 1000,
+  });
+  const result = await ui.requestConfirmation({
+    actionType: 'file_delete',
+    description: 'Delete a file',
+    riskLevel: 'low',
+    resources: [],
+    reversible: false,
+    impactSeverity: 'low',
+  });
+  assert.equal(result.confirmed, false);
+});
