@@ -50,6 +50,6 @@ test("credential-like arguments are masked in approval details", () => {
 });
 
 test("unstructured tool errors remain readable and have terminal controls removed", () => {
-  const result = summarizeToolResult("custom", "Could not read file\u001b[31m");
+  assert.deepEqual(result, ["Could not read file"]);
   assert.deepEqual(result, ["Could not read file"]);
 });
