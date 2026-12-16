@@ -74,7 +74,7 @@ unsigned repository as trusted. See `docs/RELEASING.md`.
 - Confirmation-required actions use a one-time interactive TUI approval callback. The non-interactive runtime fails closed when no approval callback is provided.
 - No desktop or mobile UI exists yet; the terminal interface is the only interactive surface.
 - The terminal interface draws with ANSI escapes and assumes a terminal that understands them; it has no fallback rendering for very limited terminals.
-- Native computer control currently supports Linux X11 only. Wayland-native windows, macOS and Windows adapters are not implemented. Wayland sessions can opt in to controlling XWayland clients only.
+- The interactive CLI computer-control bridge currently supports Linux X11 only. It fails closed in Wayland sessions (including XWayland), macOS and Windows; native adapters for other platforms are not integrated into the TUI.
 - The X11 adapter depends on `xdotool`, `wmctrl`, `scrot` and `yad`. It cannot run in a headless session without those tools.
 - The X11 adapter cannot verify an OS screen-recording or accessibility permission grant; that consent model does not exist on X11.
 - Screenshot-to-model transport is implemented in the guarded CLI work branch for validated PNG images; live native X11/provider verification and broader platform coverage remain outstanding.
