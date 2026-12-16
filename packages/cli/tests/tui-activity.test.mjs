@@ -19,7 +19,7 @@ test("directory results are summarized and show a bounded readable listing", () 
       { name: "Documents", isDirectory: true, size: 4096 },
     ],
   }));
-  assert.equal(result[0], "3 entries · 2 folders · 1 files");
+  assert.equal(result[0], "3 entries · 2 folders · 1 file");
   assert.match(result[1], /Folder · "Projects"/);
   assert.match(result[2], /File · "server.log" · 125.4 KiB/);
 });
@@ -51,5 +51,5 @@ test("credential-like arguments are masked in approval details", () => {
 
 test("unstructured tool errors remain readable and have terminal controls removed", () => {
   const result = summarizeToolResult("custom", "Could not read file\u001b[31m");
-  assert.deepEqual(result, ["Could not read file[31m"]);
+  assert.deepEqual(result, ["Could not read file"]);
 });
