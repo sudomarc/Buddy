@@ -43,7 +43,9 @@ const feature = (title, body) => `
 const STYLES = `
 :root{color-scheme:light;--paper:#f5f2e9;--panel:#fffdf7;--panel-sunk:#e9e5d9;--ink:#171a16;--ink-soft:#384137;--muted:#657064;--forest:#315d43;--forest-line:#557d5d;--mineral:#a8c686;--accent:#b8df78;--accent-ink:#172117;--clay:#c36e4b;--warn:#87551d;--warn-bg:#fff3df;--warn-line:#d9a85f;--line:#252b24;--rule:#d1cbbb;--radius:2px;--shadow:7px 7px 0 rgba(23,26,22,.12);--shadow-hard:4px 4px 0 var(--line);--font-display:"Space Grotesk","Inter",ui-sans-serif,system-ui,sans-serif;--font-body:"Inter",ui-sans-serif,system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-family:var(--font-body);font-synthesis:none;text-rendering:optimizeLegibility}
 :root[data-theme="dark"]{color-scheme:dark;--paper:#141a16;--panel:#202a22;--panel-sunk:#18221a;--ink:#f3f0e5;--ink-soft:#dce2d7;--muted:#b4c0b2;--forest:#a5cfae;--forest-line:#80a98a;--mineral:#a8c686;--accent:#c3e78c;--accent-ink:#172117;--clay:#e19a78;--warn:#f1cb8d;--warn-bg:#302819;--warn-line:#876333;--line:#080c09;--rule:#39463b;--shadow:7px 7px 0 rgba(0,0,0,.22);--shadow-hard:4px 4px 0 #050805}
-@media(prefers-color-scheme:dark){:root{--paper:#141a16;--panel:#202a22;--panel-sunk:#18221a;--ink:#f3f0e5;--ink-soft:#dce2d7;--muted:#b4c0b2;--forest:#a5cfae;--forest-line:#80a98a;--mineral:#a8c686;--accent:#c3e78c;--accent-ink:#172117;--clay:#e19a78;--warn:#f1cb8d;--warn-bg:#302819;--warn-line:#876333;--line:#080c09;--rule:#39463b;--shadow:7px 7px 0 rgba(0,0,0,.22);--shadow-hard:4px 4px 0 #050805}}\n*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:92px}body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.65 var(--font-body);-webkit-font-smoothing:antialiased}
+@media(prefers-color-scheme:dark){:root{--paper:#141a16;--panel:#202a22;--panel-sunk:#18221a;--ink:#f3f0e5;--ink-soft:#dce2d7;--muted:#b4c0b2;--forest:#a5cfae;--forest-line:#80a98a;--mineral:#a8c686;--accent:#c3e78c;--accent-ink:#172117;--clay:#e19a78;--warn:#f1cb8d;--warn-bg:#302819;--warn-line:#876333;--line:#080c09;--rule:#39463b;--shadow:7px 7px 0 rgba(0,0,0,.22);--shadow-hard:4px 4px 0 #050805}}
+:root[data-theme="light"]{color-scheme:light;--paper:#f5f2e9;--panel:#fffdf7;--panel-sunk:#e9e5d9;--ink:#171a16;--ink-soft:#384137;--muted:#657064;--forest:#315d43;--forest-line:#557d5d;--mineral:#a8c686;--accent:#b8df78;--accent-ink:#172117;--clay:#c36e4b;--warn:#87551d;--warn-bg:#fff3df;--warn-line:#d9a85f;--line:#252b24;--rule:#d1cbbb;--shadow:7px 7px 0 rgba(23,26,22,.12);--shadow-hard:4px 4px 0 var(--line)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:92px}body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.65 var(--font-body);-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:64px 64px;opacity:.13;mask-image:linear-gradient(to bottom,black,transparent 78%)}
 a{color:var(--forest);text-underline-offset:4px;text-decoration-thickness:1px}a:hover{color:var(--clay)}a:focus-visible,button:focus-visible{outline:3px solid var(--clay);outline-offset:4px}
 .wrap{width:min(1180px,calc(100% - 48px));margin:0 auto;position:relative}
@@ -261,10 +263,11 @@ export function renderSiteHtml(options) {
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/fonts.css">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="BUDDY — a personal AI agent that runs on your machine">
-  <meta property="og:description" content="A bounded, permissioned agent loop over any OpenAI-compatible provider. Debian package for ${escapeHtml(archList)}.">
+  <meta property="og:title" content="BUDDY — Your AI. Your Models. Your Rules.">
+  <meta property="og:description" content="A personal AI agent built around your models, your keys and explicit permissions.">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
-  <title>BUDDY — a personal AI agent that runs on your machine</title>
+  <title>BUDDY — Your AI. Your Models. Your Rules.</title>
+  <script>try{const t=localStorage.getItem("buddy-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch{}</script>
   <style>${STYLES}</style>
 </head>
 <body>
@@ -425,15 +428,12 @@ export function renderSiteHtml(options) {
   </div>
   <script>
     document.getElementById("theme-toggle")?.addEventListener("click", () => {
-      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      const current = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = current === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem("buddy-theme", next); } catch {}
       document.getElementById("theme-toggle").setAttribute("aria-label", next === "dark" ? "Switch to light theme" : "Switch to dark theme");
     });
-    try {
-      const saved = localStorage.getItem("buddy-theme");
-      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
-    } catch {}
     document.querySelectorAll("button[data-copy]").forEach((button) => {
       button.addEventListener("click", async () => {
         const original = button.textContent;
