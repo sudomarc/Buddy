@@ -10,6 +10,8 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 const filesystemToolNames = ["fs_read", "fs_list", "fs_stat", "fs_search"] as const;
 
 export interface CreateToolsOptions {
+  /** Enable the approved read-only tools. Set only in an interactive TUI. */
+  enableFilesystem?: boolean;
   /** Directories BUDDY may inspect. Defaults to the current working directory only. */
   allowedRoots?: string[];
   /** Maximum size of a file that may be read by the model. */
@@ -35,6 +37,15 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
       return { time: new Date().toISOString() };
     },
   });
+
+  if (!options.enableFilesystem) {
+    return {
+      tools,
+      policy: new PermissionPolicy([
+        { toolName: "get_time", mode: "allow", maxAutoApprovedRisk: "routine" },
+      ]),
+    };
+  }
 
   const allowedRoots = options.allowedRoots ?? [process.cwd()];
   if (allowedRoots.length === 0) throw new Error("At least one allowed filesystem root is required.");
