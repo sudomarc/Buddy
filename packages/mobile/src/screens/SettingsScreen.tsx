@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { View, Text, Switch, StyleSheet, TextInput, Alert } from "react-native";
+import { View, Text, Switch, StyleSheet, TextInput, Alert, ScrollView, TouchableOpacity, Button } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 interface SettingsScreenProps {
@@ -132,12 +132,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                   setSettings(prev => ({ ...prev, maxSteps: Math.max(1, Math.min(32, val)) }));
                 }}
                 keyboardType="numeric"
-                style={styles.numberInput}
               />
             </View>
           </View>
         </View>
-      </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>About</Text>
@@ -159,10 +157,10 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
                 <Text style={{ color: "#888", fontSize: 14 }}>Version {version}</Text>
               </View>
             </View>
-            <View style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14, color: "#666" }}>
-              <Text><strong>Core:</strong> TypeScript + React Native + Expo</Text>
-              <Text><strong>Runtime:</strong> Node.js 22 + Hermes</Text>
-              <Text><strong>License:</strong> MIT</Text>
+            <View style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <Text>Core: TypeScript + React Native + Expo</Text>
+              <Text>Runtime: Node.js 22 + Hermes</Text>
+              <Text>License: MIT</Text>
             </View>
           </View>
         </View>
@@ -172,311 +170,28 @@ export function SettingsScreen({ navigation }: SettingsScreenProps) {
         <Button title={saved ? "Saved!" : "Save Settings"} onPress={handleSave} disabled={saved} />
       </View>
     </ScrollView>
+  </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#f7f3e8",
-  },
-  header: {
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
-    backgroundColor: "#fff",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "#2d5a27",
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    color: "#888",
-    marginBottom: 12,
-    marginLeft: 4,
-  },
-  card: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e0e0e0",
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  cardBody: {
-    padding: 16,
-  },
-  settingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 14,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: "#e0e0e0",
-    marginHorizontal: 16,
-  },
-  settingInfo: {
-    flex: 1,
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: "500",
-    color: "#1a1a1a",
-    marginBottom: 2,
-  },
-  settingDescription: {
-    fontSize: 12,
-    color: "#888",
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: "500",
-    color: "#1a1a1a",
-    marginBottom: 2,
-  },
-  settingDescription: {
-    fontSize: 12,
-    color: "#888",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: "#e0e0e0",
-    marginHorizontal: 16,
-  },
-  themePicker: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  themeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#e0e0e0",
-    backgroundColor: "#fff",
-    alignItems: "center",
-  },
-  themeOptionActive: {
-    borderColor: "#2d5a27",
-    backgroundColor: "#e8f5e9",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-  themePicker: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  themeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#e0e0e0",
-    backgroundColor: "#fff",
-    alignItems: "center",
-  },
-  themeOptionActive: {
-    borderColor: "#2d5a27",
-    backgroundColor: "#e8f5e9",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-  themePicker: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  themeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#e0e0e0",
-    backgroundColor: "#fff",
-    alignItems: "center",
-  },
-  themeOptionActive: {
-    borderColor: "#2d5a27",
-    backgroundColor: "#e8f5e9",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-  themePicker: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  themeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#e0e0e0",
-    backgroundColor: "#fff",
-    alignItems: "center",
-  },
-  themeOptionActive: {
-    borderColor: "#2d5a27",
-    backgroundColor: "#e8f5e9",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-  themePicker: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  themeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#e0e0e0",
-    backgroundColor: "#fff",
-    alignItems: "center",
-  },
-  themeOptionActive: {
-    borderColor: "#2d5a27",
-    backgroundColor: "#e8f5e9",
-  },
-  themeOptionText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#666",
-  },
-  themeOptionTextActive: {
-    color: "#2d5a27",
-    fontWeight: "600",
-  },
-  switch: {
-    transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }],
-  },
-  numberInput: {
-    width: 80,
-    height: 40,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: "center",
-    backgroundColor: "#fff",
-  },
-}
+  container: { flex: 1, backgroundColor: "#f7f3e8" },
+  header: { padding: 16, borderBottomWidth: 1, borderBottomColor: "#e0e0e0", backgroundColor: "#fff" },
+  headerTitle: { fontSize: 16, fontWeight: "600", color: "#1a1a1a" },
+  scrollContent: { padding: 16 },
+  section: { marginBottom: 16 },
+  sectionTitle: { fontSize: 14, fontWeight: "600", color: "#666", marginBottom: 8 },
+  card: { backgroundColor: "#fff", borderRadius: 12, padding: 16, marginBottom: 12 },
+  cardBody: { gap: 8 },
+  settingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 },
+  settingInfo: { flex: 1, marginRight: 12 },
+  settingTitle: { fontSize: 15, fontWeight: "500", color: "#1a1a1a", marginBottom: 2 },
+  settingDescription: { fontSize: 12, color: "#888" },
+  divider: { height: 1, backgroundColor: "#e0e0e0", marginHorizontal: 16 },
+  themePicker: { flexDirection: "row", gap: 12 },
+  themeOption: { flex: 1, paddingVertical: 12, borderRadius: 8, borderWidth: 2, borderColor: "#e0e0e0", backgroundColor: "#fff", alignItems: "center" },
+  themeOptionActive: { borderColor: "#2d5a27", backgroundColor: "#e8f5e9" },
+  themeOptionText: { fontSize: 14, fontWeight: "500", color: "#666" },
+  themeOptionTextActive: { color: "#2d5a27", fontWeight: "600" },
+  numberInput: { width: 80, height: 40, borderWidth: 1, borderColor: "#ddd", borderRadius: 8, paddingHorizontal: 12, fontSize: 16, textAlign: "center", backgroundColor: "#fff" },
+});

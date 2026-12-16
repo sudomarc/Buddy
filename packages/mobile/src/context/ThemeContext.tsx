@@ -62,10 +62,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
   };
 
-  const setTheme = (theme: Theme) => {
-    setTheme(theme);
-  };
-
   const colors = theme === "dark" ? darkColors : lightColors;
 
   return (

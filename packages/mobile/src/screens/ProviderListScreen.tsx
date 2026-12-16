@@ -219,9 +219,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#999",
   },
-  addButton: {
-    padding: 8,
-  },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -282,4 +279,4 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontWeight: "600",
   },
-};
+});

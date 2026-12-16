@@ -1,18 +1,31 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import type { Provider } from "@buddy/core";
+interface Provider {
+  id: string;
+  label: string;
+  baseUrl: string;
+  requiresKey: boolean;
+  local: boolean;
+  note: string;
+  models?: string[];
+}
 
 interface ProvidersContextType {
   providers: Provider[];
   selectedProvider: Provider | null;
   setSelectedProvider: (provider: Provider | null) => void;
+  models: string[];
+  selectedModel: string | null;
+  setSelectedModel: (model: string | null) => void;
   refreshProviders: () => Promise<void>;
 }
 
-const ProvidersContext = createContext<ProvidersContextType | undefined>(undefined);
+export const ProvidersContext = createContext<ProvidersContextType | undefined>(undefined);
 
 export function ProvidersProvider({ children }: { children: React.ReactNode }) {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string | null>(null);
 
   const refreshProviders = async () => {
     // In a real app, this would fetch from the core
@@ -31,7 +44,7 @@ export function ProvidersProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <ProvidersContext.Provider value={{ providers, selectedProvider, setSelectedProvider, refreshProviders }}>
+    <ProvidersContext.Provider value={{ providers, selectedProvider, setSelectedProvider, models, selectedModel, setSelectedModel, refreshProviders }}>
       {children}
     </ProvidersContext.Provider>
   );

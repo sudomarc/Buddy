@@ -10,14 +10,14 @@ import { ChatScreen } from "./screens/ChatScreen";
 import { MemoryScreen } from "./screens/MemoryScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ProvidersContext, ProvidersProvider } from "./context/ProvidersContext";
-import { MemoryProvider, MemoryProvider } from "./context/MemoryContext";
+import { MemoryProvider } from "./context/MemoryContext";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function TabBarIcon({ focused, color, size, name }: { focused: boolean; color: string; size: number; name: string }) {
+function TabBarIcon({ focused, color, size, name }: { focused: boolean; color: string; size: number; name: any }) {
   return <Ionicons name={name} size={size} color={color} />;
 }
 
@@ -42,14 +42,14 @@ function TabNavigator() {
         },
         tabBarActiveTintColor: "#007AFF",
         tabBarInactiveTintColor: "gray",
-      }}
+      })}
     >
       <Tab.Screen name="Chat" component={ChatScreen} />
       <Tab.Screen name="Providers" component={ProviderListScreen} />
       <Tab.Screen name="Memory" component={MemoryScreen} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
-  }
+  );
 }
 
 function AppNavigator() {
@@ -67,7 +67,7 @@ function AppNavigator() {
       <Stack.Screen name="MemoryDetail" component={MemoryScreen} options={{ title: "Memory" }} />
       <Stack.Screen name="SettingsDetail" component={SettingsScreen} options={{ title: "Settings" }} />
     </Stack.Navigator>
-  }
+  );
 }
 
 export default function App() {
