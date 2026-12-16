@@ -12,6 +12,7 @@ export * from "./tools/filesystem/index.js";
 export * from "./agent/planning/index.js";
 export * from "./agent/recovery/index.js";
 export * from "./agent/scheduler/index.js";
+export * from "./agent/confirmation/index.js";
 export {
   ToolArgumentValidationError,
   ToolSchemaError,

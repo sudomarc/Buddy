@@ -3,6 +3,7 @@ import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
 import { RecoveryManager, createRecoveryManager, InMemoryOperationStore } from "./recovery/index.js";
+import { ConfirmationUI, TerminalConfirmationUI, ConfirmationContext, ConfirmationRiskLevel, DEFAULT_CONFIRMATION_POLICY } from "./confirmation/index.js";
 
 /** Progress events emitted while an agent run is in flight. */
 export type AgentRunEvent =
@@ -55,6 +56,7 @@ export class ToolApprovalDeniedError extends Error {
 
 export class AgentRuntime {
   private readonly recoveryManager: RecoveryManager;
+  private readonly confirmationUI: ConfirmationUI;
 
   constructor(
     private readonly provider: ChatProvider,
@@ -62,16 +64,23 @@ export class AgentRuntime {
     private readonly policy: PermissionPolicy,
     private readonly maxSteps = 8,
     recoveryManager?: RecoveryManager,
+    confirmationUI?: ConfirmationUI,
   ) {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 32) {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
     this.recoveryManager = recoveryManager ?? createRecoveryManager({});
+    this.confirmationUI = confirmationUI ?? new TerminalConfirmationUI(DEFAULT_CONFIRMATION_POLICY);
   }
 
   /** Get the recovery manager for external access. */
   getRecoveryManager(): RecoveryManager {
     return this.recoveryManager;
+  }
+
+  /** Get the confirmation UI for external access. */
+  getConfirmationUI(): ConfirmationUI {
+    return this.confirmationUI;
   }
 
   async run(options: AgentRunOptions): Promise<AgentRunResult> {
@@ -172,13 +181,24 @@ export class AgentRuntime {
           }
           const argumentsForExecution = structuredClone(call.arguments);
           if (decision.requiresConfirmation) {
-            if (!options.onToolApproval) throw new ToolApprovalRequiredError(call.name, decision.reason);
-            const approved = await options.onToolApproval({
-              toolName: call.name,
-              arguments: structuredClone(argumentsForExecution),
-              risk: tool.risk,
-              reason: decision.reason,
-            });
+            // Build confirmation context from tool risk and arguments
+            const confirmationContext = buildConfirmationContext(call.name, tool.risk, argumentsForExecution, decision.reason);
+
+            // Use confirmation UI if no onToolApproval callback is provided
+            let approved: boolean;
+            if (options.onToolApproval) {
+              approved = await options.onToolApproval({
+                toolName: call.name,
+                arguments: structuredClone(argumentsForExecution),
+                risk: tool.risk,
+                reason: decision.reason,
+              });
+            } else {
+              // Use built-in confirmation UI
+              const result = await this.confirmationUI.requestConfirmation(confirmationContext);
+              approved = result.confirmed;
+            }
+
             if (!approved) throw new ToolApprovalDeniedError(call.name);
             if (options.signal?.aborted) throw options.signal.reason ?? new Error("Agent run aborted.");
           } else if (!decision.allowed) {
@@ -255,6 +275,73 @@ export class AgentRuntime {
       }
     }
   }
+}
+
+/**
+ * Map tool risk to confirmation risk level.
+ */
+function mapToolRiskToConfirmationRisk(risk: ToolRisk): ConfirmationRiskLevel {
+  switch (risk) {
+    case "routine": return "low";
+    case "sensitive": return "medium";
+    case "destructive": return "high";
+    case "financial": return "critical";
+    default: return "medium";
+  }
+}
+
+/**
+ * Map tool name to confirmation action type.
+ */
+function mapToolNameToActionType(toolName: string): ConfirmationContext["actionType"] {
+  const actionMap: Record<string, ConfirmationContext["actionType"]> = {
+    "file_delete": "file_delete",
+    "file_move": "file_move",
+    "file_write": "file_overwrite",
+    "shell_command": "shell_command",
+    "computer_click_pointer": "browser_action",
+    "computer_type_text": "browser_action",
+    "computer_press_keys": "browser_action",
+    "http_request": "network_request",
+    "download_file": "file_download",
+    "system_change": "system_change",
+    "data_deletion": "data_deletion",
+    "permission_change": "permission_change",
+  };
+  return actionMap[toolName] ?? "custom";
+}
+
+/**
+ * Build confirmation context from tool execution details.
+ */
+function buildConfirmationContext(
+  toolName: string,
+  risk: ToolRisk,
+  arguments_: Record<string, unknown>,
+  reason: string
+): ConfirmationContext {
+  const actionType = mapToolNameToActionType(toolName);
+  const riskLevel = mapToolRiskToConfirmationRisk(risk);
+
+  // Extract affected resources from arguments
+  const resources: string[] = [];
+  if (typeof arguments_.path === "string") resources.push(arguments_.path);
+  if (typeof arguments_.filePath === "string") resources.push(arguments_.filePath);
+  if (typeof arguments_.url === "string") resources.push(arguments_.url);
+  if (typeof arguments_.command === "string") resources.push(`Command: ${arguments_.command}`);
+
+  // Determine if action is reversible
+  const reversible = actionType !== "file_delete" && actionType !== "data_deletion";
+
+  return {
+    actionType,
+    description: reason || `Execute ${toolName}`,
+    riskLevel,
+    resources,
+    metadata: { toolName, arguments: arguments_ },
+    reversible,
+    impactSeverity: riskLevel,
+  };
 }
 
 function redactRetainedScreenshotImages(messages: ChatMessage[]): ChatMessage[] {
