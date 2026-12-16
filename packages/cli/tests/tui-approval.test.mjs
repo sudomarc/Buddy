@@ -36,11 +36,11 @@ test("approval previews mask credential-like arguments without hiding ordinary i
     { path: "README.md", apiKey: "never-print-this" },
     makePrompt(input, output, keys),
   );
-  input.emit("data", "n\\n");
+  input.emit("data", "n\n");
   assert.equal(await pending, false);
   assert.match(output.value, /Read file/);
   assert.match(output.value, /path: "README.md"/);
-  assert.match(output.value, /api Key: \\[hidden\\]/);
+  assert.match(output.value, /api Key: \[hidden\]/);
   assert.equal(output.value.includes("never-print-this"), false);
   keys.close();
 });
