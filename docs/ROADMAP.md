@@ -36,7 +36,7 @@ The roadmap separates core contracts from end-to-end desktop automation. A miles
 - [ ] OS permission/consent checks on platforms that expose them (NOT STARTED).
 - [x] Controlled native desktop integration tests on Linux X11 (VERIFIED).
 - [ ] Screenshot-to-model visual reasoning and model-generated action loops (PARTIAL: guarded CLI PNG transport, explicit capabilities, fresh screenshot before each action; live native X11/provider verification still required).
-- [x] Native macOS and Windows adapters (VERIFIED).
+- [ ] Native macOS and Windows adapters (OUT OF SCOPE: Linux-only product).
 - [x] Wayland native computer adapter (VERIFIED).
 
 ## Milestone 3 — Desktop agent workflows (NOT STARTED)
