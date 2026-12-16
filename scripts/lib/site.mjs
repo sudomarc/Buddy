@@ -161,7 +161,7 @@ export function renderSiteHtml(options) {
         </div>
         <div class="panel">
           <h3>First run</h3>
-          <p class="muted">Running <code>buddy</code> opens the interactive interface. Choose a provider with <code>/connect</code>, paste its API key when prompted (the input is hidden and stored in an owner-only file), then pick a model with <code>/models</code>. Outside a terminal, use <code>buddy auth login</code> and <code>buddy models</code>.</p>
+          <p class="muted">Running <code>buddy</code> opens the interactive interface. Choose a provider with <code>/connect</code>, enter the API key through hidden input, then pick a model with <code>/models</code>. On Linux, the credential is stored through the desktop Secret Service. Outside a terminal, use <code>buddy auth login</code> and <code>buddy models</code>.</p>
           ${commandRow("buddy")}
           ${step("Store a key without the interface", "buddy auth login openai")}
           ${step("See what is stored", "buddy auth list")}
