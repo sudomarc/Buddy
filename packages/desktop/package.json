@@ -6,7 +6,7 @@
   "type": "module",
   "main": "dist/main/main.js",
   "scripts": {
-    "build": "tsc --build --pretty false",
+    "build": "tsc --build --pretty false && node -e \"const fs=require('fs'); fs.copyFileSync('src/renderer/index.html','dist/renderer/index.html'); fs.copyFileSync('src/renderer/styles.css','dist/renderer/styles.css');\"",
     "dev": "npm run build && electron .",
     "start": "electron .",
     "test": "npm run build && node --test dist/tests/*.test.mjs",

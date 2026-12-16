@@ -1,8 +1,8 @@
-import type { ToolDefinition } from "../../providers/types.js";
-import type { ToolRisk } from "../../security/policy.js";
-import type { ToolContext, BuddyTool } from "../types.js";
-import { ToolRegistry } from "../types.js";
-import { ToolSchemaValidator } from "../schema.js";
+import type { ToolDefinition } from "@buddy/core";
+import type { ToolRisk } from "@buddy/core";
+import type { ToolContext, BuddyTool } from "@buddy/core";
+import { ToolRegistry } from "@buddy/core";
+import { ToolSchemaValidator } from "@buddy/core";
 
 /** Browser-specific tool context with additional permissions. */
 export interface BrowserToolContext extends ToolContext {

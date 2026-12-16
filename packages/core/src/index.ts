@@ -15,5 +15,6 @@ export * from "./agent/scheduler/index.js";
 export {
   ToolArgumentValidationError,
   ToolSchemaError,
+  ToolSchemaValidator,
   type ToolArgumentIssue,
 } from "./tools/schema.js";
