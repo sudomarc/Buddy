@@ -69,3 +69,12 @@ Every screenshot and computer action requires a separate, one-time terminal conf
 The vision bridge currently accepts validated PNG captures only, checks canonical base64, the PNG signature/IHDR dimensions, a 16,384-pixel dimension limit and a 9 MiB decoded payload limit. JPEG/WebP, native Wayland control, scripted/non-interactive control, desktop-app control and real native integration outside an X11 session are not enabled by this CLI slice.
 
 Do not confuse model access to images with local inference: the image is sent to the endpoint selected by the user, which may be remote.
+## Native X11 integration test
+
+After installing the desktop dependencies and running BUDDY from a real X11 session, run:
+
+```bash
+BUDDY_X11_INTEGRATION=1 npm run test:x11
+```
+
+This exercises the native controller integration tests; it does not validate a live external vision provider or guarantee that a model will reliably complete arbitrary desktop tasks.
