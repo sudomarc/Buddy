@@ -4,9 +4,10 @@ import {
   type MessageContentPart,
   createRecoveryManager,
   FileOperationStore,
+  TerminalConfirmationUI,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
-import { writeOut } from "./output.js";
+import { writeOut, writeErr } from "./output.js";
 import { createTools } from "./tools.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -63,7 +64,10 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   // Start recovery manager to load persisted operations and recover interrupted ones
   await recoveryManager.start();
 
-  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager);
+  // Create terminal confirmation UI for CLI
+  const confirmationUI = new TerminalConfirmationUI();
+
+  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager, confirmationUI);
   const result = await buddy.run({
     userId: "local-cli",
     model,
