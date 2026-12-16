@@ -1,4 +1,5 @@
 import type { Styler } from "./ansi.js";
+import { describeToolAction, describeToolArguments } from "./activity.js";
 import { type KeyReader, type RawInput } from "./keys.js";
 
 export interface PromptOptions {
@@ -94,7 +95,8 @@ export async function promptToolApproval(
     return false;
   }
 
-  const rendered = JSON.stringify(arguments_, null, 2);
+  const details = describeToolArguments(arguments_);
+  const rendered = details.length > 0 ? details.join("\n") : "(no additional arguments)";
   if (rendered.length > 4096) {
     options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\n"));
     return false;
@@ -105,11 +107,13 @@ export async function promptToolApproval(
     : toolName.startsWith("computer_")
       ? "This performs a real action on your desktop. Approve only if the target and effect are correct.\n"
       : "";
+  const hiddenValues = details.some((line) => line.endsWith(": [hidden]"));
   options.output.write(
-    options.styler.danger("Permission required: ") + toolName + "\n"
-    + options.styler.muted(disclosure + "Review these exact arguments. Approval applies to this call only.\n")
-    + rendered + "\n",
+    options.styler.danger("Permission required") + " · " + describeToolAction(toolName, arguments_) + "\n"
+    + options.styler.muted(disclosure + "This approval applies to this exact call only. Review the arguments below.\n")
+    + details.map((line) => "  " + line).join("\n") + "\n"
+    + (hiddenValues ? options.styler.muted("Credential-like values are hidden from this preview.\n") : ""),
   );
-  const answer = await promptText("Approve this action once? [y/N]", options);
+  const answer = await promptText("Allow this once? [y/N]", options);
   return answer?.toLowerCase() === "y";
 }
