@@ -96,7 +96,8 @@ export async function promptToolApproval(
   }
 
   const details = describeToolArguments(arguments_);
-  const rendered = details.length > 0 ? details.join("\n") : "(no additional arguments)";
+  const preview = details.length > 0 ? details : ["(no additional arguments)"];
+  const rendered = preview.join("\n");
   if (rendered.length > 4096) {
     options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\n"));
     return false;
@@ -111,7 +112,7 @@ export async function promptToolApproval(
   options.output.write(
     options.styler.danger("Permission required") + " · " + describeToolAction(toolName, arguments_) + "\n"
     + options.styler.muted(disclosure + "This approval applies to this exact call only. Review the arguments below.\n")
-    + details.map((line) => "  " + line).join("\n") + "\n"
+    + preview.map((line) => "  " + line).join("\n") + "\n"
     + (hiddenValues ? options.styler.muted("Credential-like values are hidden from this preview.\n") : ""),
   );
   const answer = await promptText("Allow this once? [y/N]", options);
