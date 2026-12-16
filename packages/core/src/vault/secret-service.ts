@@ -23,51 +23,10 @@ export class SecretServiceVault implements CredentialVault {
 
   /** Check if Secret Service is available by testing `secret-tool` or D-Bus. */
   async isAvailable(): Promise<boolean> {
-    if (this.closed) return false;
-
-    // First try secret-tool (common on most Linux distros)
+    if (this.closed || process.platform !== "linux") return false;
     try {
       const { execFileSync } = await import("node:child_process");
       execFileSync("secret-tool", ["--version"], { stdio: "ignore", timeout: 2000 });
-      // Also test that we can actually store a credential
-      try {
-        const { execFileSync } = await import("node:child_process");
-        execFileSync(
-          "secret-tool",
-          [
-            "store",
-            "--label",
-            "test",
-            "application", "test-app",
-            "provider", "test-provider",
-          ],
-          { input: "test", stdio: "ignore", timeout: 5000 },
-        );
-        // Clean up
-        execFileSync(
-          "secret-tool",
-          ["clear", "application", "test-app", "provider", "test"],
-          { stdio: "ignore", timeout: 2000 },
-        );
-        return true;
-      } catch {
-        return false;
-      }
-    } catch {
-      // Fallback: try D-Bus directly
-    }
-
-    // Check if we can access the Secret Service via D-Bus
-    try {
-      const { execFileSync } = await import("node:child_process");
-      execFileSync("dbus-send", [
-        "--session",
-        "--dest=org.freedesktop.secrets",
-        "--type=method_call",
-        "--print-reply",
-        "/org/freedesktop/secrets",
-        "org.freedesktop.DBus.Introspectable.Introspect",
-      ], { stdio: "ignore", timeout: 2000 });
       return true;
     } catch {
       return false;
@@ -115,7 +74,10 @@ export class SecretServiceVault implements CredentialVault {
         { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
       );
 
-      const secret = output.toString("utf8").trim();
+      const rawSecret = output.toString("utf8");
+      // secret-tool appends one line terminator. Remove only that terminator;
+      // String.trim() would silently mutate a credential containing whitespace.
+      const secret = rawSecret.replace(/\r?\n$/, "");
       if (!secret) return { ok: true, value: undefined };
 
       // Get metadata by searching for the item
@@ -273,7 +235,9 @@ export class SecretServiceVault implements CredentialVault {
       return this.error("unavailable", "Secret Service not available (Keyring not available)", error);
     }
 
-    return this.error("backend_error", `${context}: ${error.message ?? String(err)}`, error);
+    // Child-process errors can contain arguments, paths or service output.
+    // Never forward raw messages/stderr into user-facing errors or logs.
+    return this.error("backend_error", `${context}: native credential service operation failed`);
   }
 }
 
