@@ -12,6 +12,7 @@
     "build": "tsc --build tsconfig.json --pretty false"
   },
   "dependencies": {
-    "@buddy/core": "*"
+    "@buddy/core": "*",
+    "@buddy/computer-x11": "*"
   }
 }

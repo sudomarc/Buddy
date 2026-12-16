@@ -58,9 +58,11 @@ These tests launch an `xev` window, drive it through the public controller API, 
 
 Screen contents, browser pages, files and model-generated tool arguments are untrusted. They must not override Buddy's system policy or permission rules.
 
-## Vision limitation
+## Vision and CLI integration status
 
-The current provider message contract is text-only. The screenshot tool returns image bytes, but they are not yet passed to a model as image content. A vision-capable message contract and provider capability check are required before screenshot interpretation can be described as implemented.
+The provider message contract supports image parts, and the OpenAI-compatible adapter maps base64 image parts to data URLs. The interactive CLI now has a guarded X11-to-vision bridge in its work branch: it accepts validated PNG captures only, sends them as actual image content to the configured endpoint, requires explicit per-model `vision` and `tool-calling` declarations, and applies a fresh-observation/one-action gate. See `docs/CLI_TOOLS.md` for operator configuration and safety behavior.
+
+This is not yet a verified end-to-end native computer-use release. The TUI requires X11, `xdotool`, `wmctrl`, `scrot`, and a visible `yad` stop indicator. Model capability declarations are operator assertions, not provider discovery. Native X11 integration against a real desktop and a live vision endpoint must pass before the vision-enabled computer-use issue can be marked complete.
 
 ## Platform strategy
 
