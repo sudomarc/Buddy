@@ -3,7 +3,7 @@ Version: @VERSION@
 Section: utils
 Priority: optional
 Architecture: @ARCH@
-Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1
+Depends: libc6 (>= 2.28), libstdc++6, libgcc-s1, libsecret-tools
 Installed-Size: @INSTALLED_SIZE@
 Maintainer: marco_ <177128114+sudomarc@users.noreply.github.com>
 Homepage: https://github.com/sudomarc/Buddy
@@ -12,7 +12,7 @@ Description: personal BYOK AI agent command-line interface
  OpenAI-compatible chat-completions provider and runs a bounded,
  permissioned agent/tool loop.
  .
- This release is the command-line surface. The desktop application,
- secure credential storage, and native computer-control commands are
- not included in this package yet. Provider API keys are read from an
- environment variable at runtime and are never stored by the CLI.
+ The Linux CLI stores provider API keys through Secret Service using
+ secret-tool (provided by libsecret-tools). A compatible desktop keyring
+ must be running and unlocked. Environment variables are also supported;
+ new credentials are never written to plaintext configuration files.
