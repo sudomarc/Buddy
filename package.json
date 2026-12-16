@@ -1,6 +1,6 @@
 {
   "name": "buddy",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "description": "A personal, BYOK AI agent with local-first execution.",
   "type": "module",
