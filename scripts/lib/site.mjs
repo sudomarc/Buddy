@@ -341,8 +341,8 @@ export function renderSiteHtml(options) {
             <div><dt>Package</dt><dd>buddy ${escapeHtml(version)} (<code>${escapeHtml(archList)}</code>)</dd></div>
             <div><dt>Operating system</dt><dd>Linux. Only Debian 13 (trixie) amd64 has been built, smoke-tested, and inspected in this repository. The embedded Node 22 runtime requires glibc 2.28 or newer, but other distributions and versions have not been verified. Do not assume support without testing the package on your system.</dd></div>
             <div><dt>Runtime dependencies</dt><dd><code>libc6 (>= 2.28)</code>, <code>libstdc++6</code>, <code>libgcc-s1</code>. Node.js is embedded; the package does not depend on a system Node.js.</dd></div>
-            <div><dt>Desktop control</dt><dd>not included in this CLI package. The X11 controller exists in the source tree but is not exposed by <code>buddy</code> yet.</dd></div>
-            <div><dt>Not included</dt><dd>the desktop application, persistent memory, OS keychain credential storage, and vision transport. Linux provider keys are stored through Secret Service using <code>secret-tool</code>. Windows and macOS native vault integrations are not enabled in this release.</dd></div>
+            <div><dt>Desktop control</dt><dd>available only through the guarded interactive Linux X11 path when the selected model explicitly supports vision and tool calling. Other native desktop hosts are not integrated.</dd></div>
+            <div><dt>Not included</dt><dd>the desktop application and durable memory. Linux provider keys are stored through Secret Service using <code>secret-tool</code>; native Windows and macOS vault integrations are not enabled in this release.</dd></div>
             <div><dt>Security policy</dt><dd><a href="${escapeHtml(sourceUrl)}/blob/main/SECURITY.md">Report a vulnerability privately</a>.</dd></div>
           </dl>
         </div>
