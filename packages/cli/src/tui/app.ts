@@ -54,22 +54,22 @@ export async function runTui(options: TuiOptions): Promise<number> {
 
   const reader = io.keys;
   if (!reader) return runScripted(context);
+  const restoreRaw = enterRawMode(input);
   let computerController: X11ComputerController | undefined;
   const isWaylandSession = env.XDG_SESSION_TYPE?.toLowerCase() === "wayland" || Boolean(env.WAYLAND_DISPLAY);
-  if (env.DISPLAY && !isWaylandSession) {
-    try {
-      computerController = await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
-      output.write(styler.muted("Native X11 computer control is available when explicitly enabled for this model.") + "\n");
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      output.write(styler.muted("Native computer control unavailable: " + detail) + "\n");
-    }
-  } else if (isWaylandSession) {
-    output.write(styler.muted("Native computer control is disabled in Wayland; this adapter requires X11.") + "\n");
-  }
-
-  const restoreRaw = enterRawMode(input);
   try {
+    if (env.DISPLAY && !isWaylandSession) {
+      try {
+        computerController = await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
+        output.write(styler.muted("Native X11 computer control is available when explicitly enabled for this model.") + "\n");
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        output.write(styler.muted("Native computer control unavailable: " + detail) + "\n");
+      }
+    } else if (isWaylandSession) {
+      output.write(styler.muted("Native computer control is disabled in Wayland; this adapter requires X11.") + "\n");
+    }
+
     for (;;) {
       renderPrompt(io, state.editor);
       const key = await reader.next();
