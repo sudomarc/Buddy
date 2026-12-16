@@ -9,6 +9,7 @@ export interface PromptOptions {
   interactive: boolean;
   /** Shared key reader used when the input is a terminal. */
   keys?: KeyReader;
+  signal?: AbortSignal;
 }
 
 /** Reads a visible single-line answer. */
@@ -20,7 +21,7 @@ export async function promptText(label: string, options: PromptOptions): Promise
   options.output.write(`${label} `);
 
   for (;;) {
-    const key = await reader.next();
+    const key = await reader.next(options.signal);
     if (key.name === "char" && key.char !== undefined) {
       value += key.char;
       options.output.write(key.char);
@@ -59,7 +60,7 @@ export async function readSecret(label: string, options: PromptOptions): Promise
   options.output.write(`${label} `);
 
   for (;;) {
-    const key = await reader.next();
+    const key = await reader.next(options.signal);
     if (key.name === "char" && key.char !== undefined) {
       value += key.char;
       options.output.write("*");
@@ -80,4 +81,30 @@ export async function readSecret(label: string, options: PromptOptions): Promise
       return undefined;
     }
   }
+}
+
+/** Ask the user to approve one exact tool call. No approval is remembered. */
+export async function promptToolApproval(
+  toolName: string,
+  arguments_: Record<string, unknown>,
+  options: PromptOptions,
+): Promise<boolean> {
+  if (!options.interactive || !options.keys) {
+    options.output.write(options.styler.muted("Tool denied: interactive approval is required.\\n"));
+    return false;
+  }
+
+  const rendered = JSON.stringify(arguments_, null, 2);
+  if (rendered.length > 4096) {
+    options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\\n"));
+    return false;
+  }
+
+  options.output.write(
+    options.styler.danger("Permission required: ") + toolName + "\\n"
+    + options.styler.muted("Review these exact arguments. Approval applies to this call only.\\n")
+    + rendered + "\\n",
+  );
+  const answer = await promptText("Approve this action once? [y/N]", options);
+  return answer?.toLowerCase() === "y";
 }
