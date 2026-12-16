@@ -14,9 +14,7 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release
@@ -52,8 +50,27 @@ jobs:
           previous_version="$(git show "${BEFORE_SHA}:package.json" | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version")"
           current_version="$(node -p "require('./package.json').version")"
           if [[ "$current_version" == "$previous_version" ]]; then
-            echo "No canonical version change; no release tag is needed."
-            echo "tag=" >> "$GITHUB_OUTPUT"
+            commit_subject="$(git log -1 --format=%s "$CURRENT_SHA")"
+            if [[ "$commit_subject" != *"[republish-release]"* ]]; then
+              echo "No canonical version change; no release tag is needed."
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            tag="v${current_version}"
+            node scripts/check-release-tag.mjs "$tag"
+            if ! git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "Cannot republish $tag because the immutable release tag does not exist." >&2
+              exit 1
+            fi
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            tagged_commit="$(git rev-list -n 1 "$tag")"
+            if ! git merge-base --is-ancestor "$tagged_commit" "$CURRENT_SHA"; then
+              echo "Tag $tag does not point to an ancestor of the recovery commit; refusing to republish." >&2
+              exit 1
+            fi
+            echo "Verified existing tag $tag for an explicit release recovery."
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -89,9 +106,11 @@ jobs:
       )
     runs-on: ubuntu-22.04
     timeout-minutes: 30
+    permissions:
+      contents: write
+      pages: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.tag_release.outputs.tag || github.ref_name }}
       APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
@@ -201,10 +220,6 @@ jobs:
         with:
           path: site
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
       - name: Create or update the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -219,3 +234,19 @@ jobs:
               --notes "Self-contained BUDDY CLI for Linux amd64. Verify the SHA-256 checksums before installing. The APT repository is published at https://sudomarc.github.io/Buddy/apt and is signed by the key in KEY.asc." \
               dist/buddy_*.deb site/downloads/SHA256SUMS
           fi
+
+  deploy_pages:
+    needs: publish
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
