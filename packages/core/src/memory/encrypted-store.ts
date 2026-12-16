@@ -32,8 +32,14 @@ interface EncryptedRecord {
   source?: string;
   /** Auth tag for source (base64). */
   sourceTag?: string;
-  /** IV used for encryption (base64). */
+  /** Legacy shared IV used by records written before per-field IVs. */
   iv: string;
+  /** Unique AES-GCM nonce for the content field. */
+  contentIv?: string;
+  /** Unique AES-GCM nonce for the category field. */
+  categoryIv?: string;
+  /** Unique AES-GCM nonce for the source field. */
+  sourceIv?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -106,12 +112,23 @@ export class EncryptedMemoryStore implements MemoryStore {
 
     // Try to get existing key from vault
     const existing = await this.vault.get(keyId);
-    if (existing.ok && existing.value) {
-      const keyBytes = Buffer.from(existing.value.secret, "base64");
-      if (keyBytes.length === 32) return keyBytes;
+    if (!existing.ok) {
+      const code = existing.error?.code ?? "unknown";
+      throw new Error(`Unable to access the existing memory encryption key (${code}); refusing to replace it.`);
+    }
+    if (existing.value) {
+      const secret = existing.value.secret;
+      if (typeof secret !== "string") {
+        throw new Error("Stored memory encryption key is invalid; refusing to replace it.");
+      }
+      const keyBytes = Buffer.from(secret, "base64");
+      if (keyBytes.length !== 32 || keyBytes.toString("base64") !== secret) {
+        throw new Error("Stored memory encryption key is invalid; refusing to replace it.");
+      }
+      return keyBytes;
     }
 
-    // Generate new key and store in vault
+    // A new key is created only when the vault positively confirms no key exists.
     const newKey = randomBytes(32);
     const credential: VaultCredential = {
       id: keyId,
@@ -140,8 +157,10 @@ export class EncryptedMemoryStore implements MemoryStore {
   }
 
   /** Encrypt a string using AES-256-GCM. */
-  private encrypt(plaintext: string, key: Uint8Array, iv?: Uint8Array): { ciphertext: string; iv: string; tag: string } {
-    const encryptionIv = iv ?? randomBytes(12); // 96-bit IV for GCM
+  private encrypt(plaintext: string, key: Uint8Array): { ciphertext: string; iv: string; tag: string } {
+    // Each AES-GCM encryption gets a fresh 96-bit nonce; never reuse a nonce
+    // with the same record key, even for different fields of one record.
+    const encryptionIv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, encryptionIv);
     const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
     const tag = cipher.getAuthTag();
@@ -173,13 +192,15 @@ export class EncryptedMemoryStore implements MemoryStore {
     const userKey = await this.getUserKey(userId);
     const recordKey = this.deriveRecordKey(userKey, userId, encrypted.id);
 
-    const content = this.decrypt(encrypted.content, encrypted.iv, encrypted.contentTag, recordKey);
-    const category = this.decrypt(encrypted.category, encrypted.iv, encrypted.categoryTag, recordKey);
+    // Fall back to the legacy shared IV for records written before per-field
+    // nonces were introduced. New records always carry independent IVs.
+    const content = this.decrypt(encrypted.content, encrypted.contentIv ?? encrypted.iv, encrypted.contentTag, recordKey);
+    const category = this.decrypt(encrypted.category, encrypted.categoryIv ?? encrypted.iv, encrypted.categoryTag, recordKey);
     const source = encrypted.source
-      ? this.decrypt(encrypted.source, encrypted.iv, encrypted.sourceTag!, recordKey)
+      ? this.decrypt(encrypted.source, encrypted.sourceIv ?? encrypted.iv, encrypted.sourceTag!, recordKey)
       : undefined;
 
-    return {
+    const record: MemoryRecord = {
       id: encrypted.id,
       userId: encrypted.userId,
       content,
@@ -188,6 +209,29 @@ export class EncryptedMemoryStore implements MemoryStore {
       updatedAt: encrypted.updatedAt,
       ...(source ? { source } : {}),
     };
+
+    // Upgrade legacy version-1 records as they are read. This preserves
+    // readability while ensuring old shared-nonce ciphertext is not written
+    // again after a successful decryption.
+    const needsNonceUpgrade = encrypted.contentIv === undefined
+      || encrypted.categoryIv === undefined
+      || (encrypted.source !== undefined && encrypted.sourceIv === undefined);
+    if (needsNonceUpgrade && this.cache) {
+      const upgraded = await this.encryptRecord(
+        userId,
+        encrypted.id,
+        content,
+        record.category,
+        source,
+        encrypted.createdAt,
+        encrypted.updatedAt,
+        userKey,
+      );
+      this.cache.set(this.cacheKey(userId, encrypted.id), { __encrypted: true, ...upgraded } as any);
+      await this.writeCache();
+    }
+
+    return record;
   }
 
   /** Encrypt a record for storage. */
@@ -199,16 +243,15 @@ export class EncryptedMemoryStore implements MemoryStore {
     source: string | undefined,
     createdAt: string,
     updatedAt: string,
+    userKey?: Uint8Array,
   ): Promise<EncryptedRecord> {
-    const userKey = await this.getUserKey(userId);
-    const recordKey = this.deriveRecordKey(userKey, userId, id);
+    const encryptionKey = userKey ?? await this.getUserKey(userId);
+    const recordKey = this.deriveRecordKey(encryptionKey, userId, id);
 
-    // Use the same IV for all fields of this record
-    const iv = randomBytes(12);
-
-    const encryptedContent = this.encrypt(content, recordKey, iv);
-    const encryptedCategory = this.encrypt(category, recordKey, iv);
-    const encryptedSource = source ? this.encrypt(source, recordKey, iv) : undefined;
+    // Each field is encrypted independently with its own fresh AES-GCM nonce.
+    const encryptedContent = this.encrypt(content, recordKey);
+    const encryptedCategory = this.encrypt(category, recordKey);
+    const encryptedSource = source ? this.encrypt(source, recordKey) : undefined;
 
     return {
       id,
@@ -219,7 +262,11 @@ export class EncryptedMemoryStore implements MemoryStore {
       categoryTag: encryptedCategory.tag,
       source: encryptedSource?.ciphertext,
       sourceTag: encryptedSource?.tag,
+      // Keep `iv` for backwards compatibility with legacy version-1 records.
       iv: encryptedContent.iv,
+      contentIv: encryptedContent.iv,
+      categoryIv: encryptedCategory.iv,
+      ...(encryptedSource === undefined ? {} : { sourceIv: encryptedSource.iv }),
       createdAt,
       updatedAt,
     };
@@ -290,11 +337,9 @@ export class EncryptedMemoryStore implements MemoryStore {
     if (!cached) return undefined;
     if (!("__encrypted" in cached)) return cached as MemoryRecord;
 
-    // Decrypt on demand
-    const decrypted = await this.decryptRecord(userId, cached as any);
-    // Update cache with decrypted version for subsequent reads
-    this.cache!.set(key, decrypted);
-    return decrypted;
+    // Decrypt on demand but keep ciphertext in the cache. writeCache() must
+    // never omit a record merely because it was read earlier in this process.
+    return this.decryptRecord(userId, cached as any);
   }
 
   async list(userId: string): Promise<MemoryRecord[]> {
@@ -308,9 +353,8 @@ export class EncryptedMemoryStore implements MemoryStore {
       if (!("__encrypted" in cached)) {
         results.push(cached as MemoryRecord);
       } else {
-        const decrypted = await this.decryptRecord(userId, cached as any);
-        this.cache!.set(key, decrypted);
-        results.push(decrypted);
+        // Keep the encrypted cache entry intact so a later write cannot drop it.
+        results.push(await this.decryptRecord(userId, cached as any));
       }
     }
 
