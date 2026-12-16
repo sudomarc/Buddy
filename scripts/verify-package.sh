@@ -30,6 +30,7 @@ if grep -qi 'nodejs' <<<"$DEPENDS"; then
   exit 1
 fi
 grep -q 'libc6' <<<"$DEPENDS" || { echo "missing libc6 dependency: $DEPENDS" >&2; exit 1; }
+grep -Eq '(^|, )libsecret-tools(,|$)' <<<"$DEPENDS" || { echo "missing libsecret-tools dependency: $DEPENDS" >&2; exit 1; }
 
 CONTENTS="$(dpkg-deb --contents "$DEB")"
 grep -q './usr/bin/buddy$' <<<"$CONTENTS" || { echo "missing /usr/bin/buddy" >&2; exit 1; }
