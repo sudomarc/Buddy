@@ -250,7 +250,7 @@ async function runTurn(
         ? ` · ${event.usage.inputTokens ?? 0} in / ${event.usage.outputTokens ?? 0} out`
         : "";
       io.output.write(`${io.styler.muted(`Done · ${event.steps} step${event.steps === 1 ? "" : "s"}${usage}`)}\n`);
-      atLineStart = true;      atLineStart = true;
+      atLineStart = true;
     }
   };
 
@@ -278,6 +278,7 @@ async function runTurn(
             tool: request.toolName,
             args: request.arguments,
             decision: approved ? "approved" : "denied",
+            audit: request.audit,
           });
         }
         return approved;

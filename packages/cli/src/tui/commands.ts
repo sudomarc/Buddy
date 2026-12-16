@@ -8,7 +8,7 @@ import { selectOne, type PickerItem } from "./picker.js";
 import { promptText, readSecret } from "./prompt.js";
 import type { TuiState } from "./state.js";
 import { COMPUTER_MODES, DEFAULT_COMPUTER_MODE, isComputerMode, type ComputerMode } from "../computer/mode.js";
-import type { GlobalStop } from "../computer/guard.js";
+import type { ComputerInputAuditMetadata, GlobalStop } from "../computer/guard.js";
 
 export interface TerminalIo {
   input: RawInput;
@@ -46,7 +46,12 @@ export interface ComputerSession {
   /** Clears the stop latch and re-enables native control. */
   resume(): void;
   /** Records a user approval decision for a computer tool call. Arguments are redacted. */
-  audit(entry: { tool: string; args: Record<string, unknown>; decision: "approved" | "denied" }): Promise<void>;
+  audit(entry: {
+    tool: string;
+    args: Record<string, unknown>;
+    decision: "approved" | "denied";
+    audit?: ComputerInputAuditMetadata;
+  }): Promise<void>;
 }
 
 export const COMMAND_HELP: Array<{ command: string; description: string }> = [

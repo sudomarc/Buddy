@@ -3,6 +3,12 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { configDir } from "../config/paths.js";
 
+export interface ComputerInputAuditMetadata {
+  textLength?: number;
+  textSha256?: string;
+  keyCount?: number;
+}
+
 export interface ComputerActionRecord {
   timestamp: string;
   tool: string;
@@ -23,12 +29,18 @@ export function computerLogPath(env: NodeJS.ProcessEnv = process.env): string {
  * Describes a tool call for the audit log without exposing sensitive input.
  * Typed text and key presses are reduced to a length and a short hash.
  */
-export function describeTarget(tool: string, args: Record<string, unknown>): string {
+export function describeTarget(
+  tool: string,
+  args: Record<string, unknown>,
+  audit?: ComputerInputAuditMetadata,
+): string {
   if (tool === "computer_type_text" && typeof args.text === "string") {
-    return `text(length=${args.text.length}, sha256=${sha256Short(args.text)})`;
+    const length = audit?.textLength ?? args.text.length;
+    const hash = audit?.textSha256 ?? sha256Short(args.text);
+    return `text(length=${length}, sha256=${hash})`;
   }
   if (tool === "computer_press_keys" && Array.isArray(args.keys)) {
-    return `keys(count=${args.keys.length})`;
+    return `keys(count=${audit?.keyCount ?? args.keys.length})`;
   }
   return JSON.stringify(args).slice(0, 200);
 }

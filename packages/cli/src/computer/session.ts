@@ -32,7 +32,7 @@ export function createComputerSession(
       const record: ComputerActionRecord = {
         timestamp: new Date().toISOString(),
         tool: entry.tool,
-        target: describeTarget(entry.tool, entry.args),
+        target: describeTarget(entry.tool, entry.args, entry.audit),
         reason: "user approval",
         decision: entry.decision,
         outcome: "not-run",
