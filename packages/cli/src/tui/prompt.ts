@@ -116,7 +116,6 @@ export async function promptToolApproval(
     : toolName.startsWith("computer_")
       ? "This performs a real action on your desktop. Approve only if the target and effect are correct.\n"
       : "";
-  const hiddenComputerText = toolName === "computer_type_text";
   const hiddenValues = details.some((line) => line.endsWith(": [hidden]"));
   options.output.write(
     options.styler.danger("Permission required") + " · " + describeToolAction(toolName, approvalArguments) + "\n"

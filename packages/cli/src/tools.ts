@@ -8,7 +8,7 @@ import {
 import { constants as fsConstants } from "node:fs";
 import { open, lstat, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { DEFAULT_COMPUTER_MODE, applyComputerMode, type ComputerMode } from "./computer/mode.js";
+import { COMPUTER_TOOL_RISK, DEFAULT_COMPUTER_MODE, applyComputerMode, type ComputerMode } from "./computer/mode.js";
 
 const filesystemToolNames = ["fs_read", "fs_list", "fs_stat", "fs_search"] as const;
 
@@ -50,7 +50,7 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
       { toolName: "get_time", mode: "allow", maxAutoApprovedRisk: "routine" },
     ]);
     if (options.computerController) {
-      registerComputerTools(tools, options.computerController);
+      registerComputerTools(tools, options.computerController, COMPUTER_TOOL_RISK);
       applyComputerMode(policy, options.computerMode ?? DEFAULT_COMPUTER_MODE);
     }
     return { tools, policy };
@@ -167,7 +167,7 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
   }
 
   if (options.computerController) {
-    registerComputerTools(tools, options.computerController);
+    registerComputerTools(tools, options.computerController, COMPUTER_TOOL_RISK);
   }
 
   const policy = new PermissionPolicy([

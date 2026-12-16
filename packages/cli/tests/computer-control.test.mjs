@@ -78,10 +78,26 @@ test("every computer tool has a risk and a permission in every mode", () => {
   }
 });
 
-test("createTools applies the configured mode to computer tools", () => {
-  const { policy } = createTools({ computerController: fakeController(), computerMode: "observation" });
-  assert.equal(policy.evaluate("computer_click_pointer", "sensitive").allowed, false);
-  assert.equal(policy.evaluate("computer_list_windows", "routine").allowed, true);
+test("createTools registers declared risks and evaluates permissions using registered risks", () => {
+  for (const mode of ["libre", "demande", "observation"]) {
+    const { tools, policy } = createTools({ computerController: fakeController(), computerMode: mode });
+    for (const [name, expectedRisk] of Object.entries(COMPUTER_TOOL_RISK)) {
+      const registered = tools.get(name);
+      assert.ok(registered, name + " must be registered");
+      assert.equal(registered.risk, expectedRisk, name);
+      const decision = policy.evaluate(name, registered.risk);
+      if (mode === "observation") {
+        assert.equal(decision.allowed, name === "computer_list_windows", name);
+        assert.equal(decision.requiresConfirmation, false, name);
+      } else if (mode === "demande" && expectedRisk !== "routine") {
+        assert.equal(decision.requiresConfirmation, true, name);
+      } else if (mode === "libre" && expectedRisk === "destructive") {
+        assert.equal(decision.requiresConfirmation, true, name);
+      } else {
+        assert.equal(decision.allowed, true, name);
+      }
+    }
+  }
 });
 
 test("createTools without a controller does not expose computer tools", () => {
