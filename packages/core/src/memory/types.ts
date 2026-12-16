@@ -25,4 +25,8 @@ export interface MemoryStore {
   update(userId: string, id: string, content: string): Promise<MemoryRecord | undefined>;
   delete(userId: string, id: string): Promise<boolean>;
   search(userId: string, query: string): Promise<MemoryRecord[]>;
+  /** Export all records for a user as plaintext MemoryRecords. Sensitive: caller must authorize. */
+  exportRecords(userId: string): Promise<MemoryRecord[]>;
+  /** Import records for a user. Records are validated and stored encrypted. Returns imported records. */
+  importRecords(userId: string, records: readonly CreateMemoryInput[]): Promise<MemoryRecord[]>;
 }

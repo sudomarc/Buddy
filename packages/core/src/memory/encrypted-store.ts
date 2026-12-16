@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, unlink, stat, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, unlink, stat, rename, open } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import type { CreateMemoryInput, MemoryRecord, MemoryStore } from "./types.js";
@@ -290,7 +290,13 @@ export class EncryptedMemoryStore implements MemoryStore {
     }
 
     const tmpPath = `${this.dataPath}.${process.pid}.tmp`;
-    await writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+    const handle = await open(tmpPath, "w");
+    try {
+      await handle.writeFile(JSON.stringify(data, null, 2), "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(tmpPath, this.dataPath);
   }
 
@@ -439,6 +445,49 @@ export class EncryptedMemoryStore implements MemoryStore {
     if (!this.cacheValid) {
       await this.loadCache();
     }
+  }
+
+  /** Export all records for a user as plaintext MemoryRecords. */
+  async exportRecords(userId: string): Promise<MemoryRecord[]> {
+    return this.list(userId);
+  }
+
+  /** Import records for a user. Validates userId and stores encrypted. */
+  async importRecords(userId: string, records: readonly CreateMemoryInput[]): Promise<MemoryRecord[]> {
+    await this.ensureCacheLoaded();
+    const imported: MemoryRecord[] = [];
+    for (const input of records) {
+      if (input.userId !== userId) {
+        throw new TypeError("Imported record userId must match the target user.");
+      }
+      if (!input.content.trim()) throw new TypeError("Memory content cannot be empty.");
+      const existing = await this.get(userId, input.id);
+      const timestamp = this.now().toISOString();
+      const createdAt = existing?.createdAt ?? timestamp;
+      const updatedAt = timestamp;
+      const encrypted = await this.encryptRecord(
+        userId,
+        input.id,
+        input.content.trim(),
+        input.category,
+        input.source,
+        createdAt,
+        updatedAt,
+      );
+      const key = this.cacheKey(userId, input.id);
+      this.cache!.set(key, { __encrypted: true, ...encrypted } as any);
+      await this.writeCache();
+      imported.push({
+        id: input.id,
+        userId,
+        content: input.content.trim(),
+        category: input.category,
+        createdAt,
+        updatedAt,
+        ...(input.source ? { source: input.source } : {}),
+      });
+    }
+    return imported;
   }
 
   /** Close the store and clear cache. */
