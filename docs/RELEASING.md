@@ -131,9 +131,14 @@ workflows cannot read them.
 | `APT_SIGNING_KEY_ID` | yes | Full uppercase fingerprint of that key |
 | `APT_SIGNING_KEY_PASSPHRASE` | yes (this key has one) | Passed to `gpg` through a mode-0600 temporary file |
 
-The release job uses the `github-pages` environment and minimal permissions
-(`contents: write`, `pages: write`, `id-token: write`). It additionally refuses to
-publish when the imported key does not match the committed
+The build-and-publish job uses the protected `github-pages` environment
+for signing secrets and has `contents: write` plus `pages: write`. It uploads
+the finished site as the `github-pages` artifact and creates or updates the
+GitHub Release. A separate deployment job waits for that job to finish, then
+uses `actions: read`, `pages: write`, and `id-token: write` to deploy the
+artifact. Keeping upload and deployment in separate jobs avoids the intermittent
+artifact-index visibility race in GitHub Actions. The workflow additionally
+refuses to publish when the imported key does not match the committed
 `packaging/apt/buddy-archive-key.asc`, and `scripts/build-apt-repo.sh` refuses to
 sign when `APT_EXPECTED_FINGERPRINT` does not match the key in use.
 
@@ -188,10 +193,12 @@ hand for an ordinary release.
    the canonical version with the previous main commit. If it changed, it checks
    workspace consistency, creates an annotated `v<version>` tag at the merge
    commit, and continues the release in that same workflow run.
-4. The release job builds and verifies the `.deb`, imports the protected signing
+4. The publish job builds and verifies the `.deb`, imports the protected signing
    key, generates and validates the signed APT repository, renders the site,
-   validates the repository with an isolated APT client, deploys GitHub Pages, and
-   creates or updates the GitHub release with the package and checksums.
+   validates the repository with an isolated APT client, uploads the Pages
+   artifact, and creates or updates the GitHub release with the package and checksums.
+5. A dependent deployment job deploys the uploaded Pages artifact after the
+   publish job has completed.
 
 The tag is created using the workflow's `GITHUB_TOKEN`. GitHub does not start a
 second push-triggered workflow for that token-created tag; the current workflow
@@ -201,12 +208,17 @@ publishing.
 
 ### Manual recovery or rebuild
 
-The release workflow also supports both of these paths:
+The release workflow also supports these recovery paths:
 
 - Push an annotated `v<version>` tag that matches the canonical version. The tag
   must point to the intended release commit.
 - Use **Actions → Release → Run workflow** with the existing tag as the `tag`
   input to rebuild and republish an already tagged version.
+- For an automated recovery through the normal PR flow, merge a workflow repair
+  whose squash-commit subject contains `[republish-release]`. The workflow only
+  accepts this marker when the canonical version is unchanged, the matching
+  immutable tag already exists, and that tag points to an ancestor of the recovery
+  commit. This republishes the existing tag without moving it.
 
 A pre-existing tag is never moved or overwritten. When a main-branch version bump
 finds that its tag already exists, the workflow continues only if that tag resolves
