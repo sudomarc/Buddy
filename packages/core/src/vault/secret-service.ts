@@ -51,8 +51,11 @@ export class SecretServiceVault implements CredentialVault {
       const { execFileSync } = await import("node:child_process");
       execFileSync("secret-tool", ["--version"], { stdio: "ignore", timeout: 2000 });
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      // Real libsecret `secret-tool` does not support --version; treat its
+      // presence (any non-ENOENT failure) as available.
+      if (error && (error as { code?: string }).code === "ENOENT") return false;
+      return true;
     }
   }
 
@@ -151,12 +154,20 @@ export class SecretServiceVault implements CredentialVault {
 
     try {
       const { execFileSync } = await import("node:child_process");
-      const output = execFileSync(
-        "secret-tool",
-        ["search", "--all", "application", this.appName],
-        { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
-      );
-      const results = parseSecretToolSearchOutput(output.toString("utf8"))
+      let output = "";
+      try {
+        output = execFileSync(
+          "sh",
+          ["-c", "secret-tool search --all application \"$1\" 2>&1", "sh", this.appName],
+          { encoding: "utf8", timeout: 5000 },
+        );
+      } catch (error) {
+        const err = error as { status?: number; stdout?: string; stderr?: string };
+        if (err.status === 1) return { ok: true, value: [] };
+        output = (err.stdout ?? "") + "\n" + (err.stderr ?? "");
+        if (!output.trim()) throw error;
+      }
+      const results = parseSecretToolSearchOutput(output)
         .filter((item) => item.attributes.application === this.appName && item.attributes.provider)
         .map((item) => ({
           id: item.attributes.provider!,
@@ -196,12 +207,20 @@ export class SecretServiceVault implements CredentialVault {
   } | null> {
     try {
       const { execFileSync } = await import("node:child_process");
-      const output = execFileSync(
-        "secret-tool",
-        ["search", "--all", "application", this.appName, "provider", id],
-        { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
-      );
-      const item = parseSecretToolSearchOutput(output.toString("utf8"))
+      let output = "";
+      try {
+        output = execFileSync(
+          "sh",
+          ["-c", "secret-tool search --all application \"$1\" provider \"$2\" 2>&1", "sh", this.appName, id],
+          { encoding: "utf8", timeout: 5000 },
+        );
+      } catch (error) {
+        const err = error as { status?: number; stdout?: string; stderr?: string };
+        if (err.status === 1) return null;
+        output = (err.stdout ?? "") + "\n" + (err.stderr ?? "");
+        if (!output.trim()) return null;
+      }
+      const item = parseSecretToolSearchOutput(output)
         .find((entry) => entry.attributes.application === this.appName && entry.attributes.provider === id);
       if (!item) return null;
       let metadata: Record<string, string> | undefined;
