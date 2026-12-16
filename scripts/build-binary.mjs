@@ -40,8 +40,8 @@ await build({
   external: [
     "playwright",
     "playwright-core",
-    "playwright-core/lib/*",
-    "playwright/lib/*",
+    "playwright-core/*",
+    "playwright/*",
   ],
 });
 
