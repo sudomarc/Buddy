@@ -192,6 +192,10 @@ async function runTurn(
     controller.abort(new Error("Interrupted by user."));
   });
   activeTurns.add(controller);
+  const stopEmergency = reader?.onEmergencyCommand("/stop", () => {
+    if (context.computer) context.computer.halt("Emergency stop requested.");
+    else controller.abort(new Error("Stopped by user."));
+  });
 
   const modelCapabilities = provider.modelCapabilities?.[state.model] ?? [];
   const computerController = context.computer?.controller;
@@ -295,6 +299,7 @@ async function runTurn(
     io.output.write(`${io.styler.danger(detail)}\n`);
   } finally {
     activeTurns.delete(controller);
+    stopEmergency?.();
     stopCancel?.();
     ensureLineStart();
   }

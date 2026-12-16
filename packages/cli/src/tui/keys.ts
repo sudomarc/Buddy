@@ -49,6 +49,8 @@ export class KeyReader {
   private escapeTimer: NodeJS.Timeout | undefined;
   private closed = false;
   private readonly cancelListeners = new Set<() => void>();
+  private readonly emergencyListeners = new Map<string, Set<() => void>>();
+  private emergencyBuffer = "";
 
   constructor(private readonly stream: RawInput) {
     this.stream.on("data", this.onData);
@@ -137,11 +139,60 @@ export class KeyReader {
     };
   }
 
+  /** Consume an emergency slash command even while another consumer waits on next(). */
+  onEmergencyCommand(command: string, listener: () => void): () => void {
+    if (!command.startsWith("/") || command.length < 2) {
+      throw new TypeError("Emergency commands must be slash-prefixed.");
+    }
+    const listeners = this.emergencyListeners.get(command) ?? new Set<() => void>();
+    listeners.add(listener);
+    this.emergencyListeners.set(command, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) this.emergencyListeners.delete(command);
+      if (this.emergencyListeners.size === 0) this.flushEmergencyBuffer();
+    };
+  }
+
   private push(key: Key): void {
     if (key.name === "ctrl+c" && this.cancelListeners.size > 0) {
+      this.flushEmergencyBuffer();
       for (const listener of [...this.cancelListeners]) listener();
       return;
     }
+
+    if (this.emergencyListeners.size > 0) {
+      if (key.name === "char" && key.char !== undefined) {
+        const candidate = this.emergencyBuffer + key.char;
+        if ([...this.emergencyListeners.keys()].some((command) => command.startsWith(candidate))) {
+          this.emergencyBuffer = candidate;
+          return;
+        }
+        this.flushEmergencyBuffer();
+        this.pushNormal(key);
+        return;
+      }
+      if (key.name === "enter" && this.emergencyBuffer.length > 0) {
+        const listeners = this.emergencyListeners.get(this.emergencyBuffer);
+        if (listeners) {
+          this.emergencyBuffer = "";
+          for (const listener of [...listeners]) listener();
+          return;
+        }
+      }
+      this.flushEmergencyBuffer();
+    }
+
+    this.pushNormal(key);
+  }
+
+  private flushEmergencyBuffer(): void {
+    const pending = this.emergencyBuffer;
+    this.emergencyBuffer = "";
+    for (const char of pending) this.pushNormal({ name: "char", char });
+  }
+
+  private pushNormal(key: Key): void {
     const resolve = this.pending;
     if (resolve) {
       this.pending = undefined;
