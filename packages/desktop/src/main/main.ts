@@ -8,7 +8,7 @@ import {
   ProviderDefinition, ProviderProtocol,
   createTools,
 } from "@buddy/cli";
-import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService } from "@buddy/core";
+import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService, createRecoveryManager, InMemoryOperationStore } from "@buddy/core";
 import type { AuthStore } from "@buddy/cli";
 import { EncryptedMemoryStore, FileVaultConfig } from "@buddy/core";
 import { createHash } from "node:crypto";
@@ -20,6 +20,7 @@ let mainWindow: BrowserWindow | null = null;
 let memoryStore: EncryptedMemoryStore | null = null;
 let credentialVault: CredentialVaultService | null = null;
 let authStore: AuthStore = emptyAuthStore();
+let recoveryManager: import("@buddy/core").RecoveryManager | null = null;
 
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
@@ -111,6 +112,15 @@ async function initializeMemoryStore(): Promise<void> {
   await memoryStore.initialize();
 }
 
+async function initializeRecoveryManager(): Promise<void> {
+  const appDataPath = app.getPath("userData");
+  const operationStore = new InMemoryOperationStore();
+  // Note: For desktop, we use InMemoryOperationStore with autoRecoverOnStartup
+  // In a full implementation, we'd use a persistent store like ElectronOperationStore
+  recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
+  await recoveryManager.start();
+}
+
 function getProviderAdapter(providerId: string, baseUrl: string, credential: any) {
   const provider = findBuiltinProvider(providerId);
   const protocol = provider?.protocol ?? "openai-compatible";
@@ -141,6 +151,7 @@ function getProviderAdapter(providerId: string, baseUrl: string, credential: any
 app.whenReady().then(async () => {
   await initializeCredentialVault();
   await initializeMemoryStore();
+  await initializeRecoveryManager();
   await createWindow();
 
   app.on("activate", () => {
@@ -150,6 +161,13 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+// Stop recovery manager on app quit
+app.on("will-quit", async () => {
+  if (recoveryManager) {
+    await recoveryManager.stop();
+  }
 });
 
 // IPC Handlers
@@ -286,7 +304,8 @@ ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string
 
   const { tools, policy } = createTools();
 
-  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps);
+  // Use recovery manager if available
+  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps, recoveryManager ?? undefined);
   const result = await buddy.run({
     userId: data.userId,
     model: data.model,
