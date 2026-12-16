@@ -36,6 +36,17 @@ Canonical path checks and `O_NOFOLLOW` on the final file component do not provid
 - Durable approval records or a configurable permissions UI.
 
 These capabilities remain tracked by the corresponding GitHub issues. A tool interface or implementation in another package does not mean the CLI can use it.
+## Terminal activity and approvals
+
+Tool activity is presented separately from the model conversation:
+- Before execution, the terminal shows a human-readable action and the relevant path or target, not the internal tool identifier or a truncated JSON object.
+- After execution, filesystem results are summarized as counts and a short bounded list. File contents remain in the model context so the assistant can analyze them instead of dumping an entire file into terminal output.
+- The original tool result is still passed unchanged to the agent. Only the terminal presentation is condensed.
+- Approval prompts describe the action and render its arguments as readable key/value lines. Credential-like argument names are masked in the preview. Approval remains one-time and applies only to the exact call.
+- Optional token diagnostics are hidden by default. Set `BUDDY_SHOW_USAGE=1` to show token counts after a turn.
+
+The assistant is instructed to reply in the user's language, lead with useful results, execute safe available steps instead of stopping at advice, and clearly identify incomplete or unverified work. These instructions do not grant tools or permissions that the runtime has not provided.
+
 ## Native X11 computer control
 
 The interactive TUI can optionally expose native X11 tools when all of the following are true:
