@@ -322,7 +322,7 @@ export function renderSiteHtml(options) {
         </div>
         <div class="requirements">
           ${feature("Interactive terminal interface", "Running buddy opens a conversational interface with a line editor, streamed replies, arrow-key provider and model pickers, and hidden API-key entry.")}
-          ${feature("Provider independence", "Talk to any OpenAI-compatible chat-completions endpoint. Store a key once with buddy auth login; it is kept in an owner-only file, never printed, and shown only as a fingerprint.")}
+          ${feature("Provider independence", "Talk to any OpenAI-compatible chat-completions endpoint. Store a key with buddy auth login; on Linux it is held by the desktop Secret Service, never printed, and shown only as a short fingerprint.")}
           ${feature("Bounded, permissioned loop", "The agent stops after a configurable number of steps. Tool arguments are checked against a strict JSON Schema before execution, and the policy denies ungranted tools.")}
           ${feature("Honest diagnostics", "buddy doctor checks the embedded runtime, operating system, the configured provider and its credential, the credential file permissions, and optional X11 desktop dependencies without printing secrets.")}
         </div>
