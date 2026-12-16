@@ -90,20 +90,20 @@ export async function promptToolApproval(
   options: PromptOptions,
 ): Promise<boolean> {
   if (!options.interactive || !options.keys) {
-    options.output.write(options.styler.muted("Tool denied: interactive approval is required.\\n"));
+    options.output.write(options.styler.muted("Tool denied: interactive approval is required.\n"));
     return false;
   }
 
   const rendered = JSON.stringify(arguments_, null, 2);
   if (rendered.length > 4096) {
-    options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\\n"));
+    options.output.write(options.styler.danger("Tool denied: arguments are too large to review safely.\n"));
     return false;
   }
 
   options.output.write(
-    options.styler.danger("Permission required: ") + toolName + "\\n"
-    + options.styler.muted("Review these exact arguments. Approval applies to this call only.\\n")
-    + rendered + "\\n",
+    options.styler.danger("Permission required: ") + toolName + "\n"
+    + options.styler.muted("Review these exact arguments. Approval applies to this call only.\n")
+    + rendered + "\n",
   );
   const answer = await promptText("Approve this action once? [y/N]", options);
   return answer?.toLowerCase() === "y";
