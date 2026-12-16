@@ -1,0 +1,90 @@
+{
+  "name": "@buddy/mobile",
+  "version": "0.5.0",
+  "private": true,
+  "description": "BUDDY Mobile Companion App",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build --pretty false",
+    "dev": "expo start",
+    "start": "expo start",
+    "test": "npm run build && node --test dist/tests/*.test.mjs",
+    "lint": "eslint src --ext .ts,.tsx"
+  },
+  "dependencies": {
+    "@buddy/core": "file:../core",
+    "@buddy/cli": "file:../cli",
+    "expo": "~50.0.0",
+    "react": "18.2.0",
+    "react-native": "0.73.0",
+    "react-native-web": "~0.19.6",
+    "@react-navigation/native": "^6.1.9",
+    "@react-navigation/stack": "^6.3.20",
+    "@react-navigation/bottom-tabs": "^6.5.11",
+    "@expo/vector-icons": "^13.0.0",
+    "expo-secure-store": "~12.8.1",
+    "expo-notifications": "~0.27.6",
+    "expo-device": "~5.9.3",
+    "react-native-gesture-handler": "~2.14.0",
+    "react-native-reanimated": "~3.6.2",
+    "react-native-safe-area-context": "4.8.2",
+    "react-native-screens": "~3.29.0",
+    "expo-linking": "~6.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "~18.2.45",
+    "@types/react-native": "~0.73.0",
+    "typescript": "^5.8.3",
+    "@babel/core": "^7.23.0",
+    "@expo/metro-config": "~0.10.7",
+    "eslint": "^8.56.0",
+    "@typescript-eslint/eslint-plugin": "^6.15.0",
+    "@typescript-eslint/parser": "^6.15.0"
+  },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  },
+  "expo": {
+    "name": "BUDDY",
+    "slug": "buddy-mobile",
+    "version": "0.5.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.buddy.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.buddy.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
