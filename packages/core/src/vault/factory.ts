@@ -1,167 +1,152 @@
+import { randomUUID } from "node:crypto";
 import type { CredentialVault, VaultOptions, VaultFactory } from "./types.js";
 import { createSecretServiceVault } from "./secret-service.js";
 import { createWinCredVault } from "./wincred.js";
 import { createKeychainVault } from "./keychain.js";
-import { FileVault, FileVaultConfig } from "./file-vault.js";
+import { FileVault, type FileVaultConfig } from "./file-vault.js";
 
-/** Platform detection result. */
+export type NativeVaultBackend = "secret-service" | "wincred" | "keychain";
+
+/** No supported OS credential backend is available or usable. */
+export class SecureVaultUnavailableError extends Error {
+  override readonly name = "SecureVaultUnavailableError";
+  constructor(message: string) {
+    super(message);
+  }
+}
+
+/** Platform detection result. Plaintext file storage is deliberately excluded. */
 export interface PlatformVaultInfo {
   platform: NodeJS.Platform;
-  preferredBackend: "secret-service" | "wincred" | "keychain" | "file";
-  availableBackends: string[];
+  preferredBackend: NativeVaultBackend | "none";
+  availableBackends: NativeVaultBackend[];
 }
 
-/** Detect the platform and available vault backends. */
+/** Detect an actually usable native vault; never count the plaintext file backend. */
 export async function detectPlatformVault(): Promise<PlatformVaultInfo> {
-  const platform = process.platform;
-  const availableBackends: string[] = [];
-
-  // Try each backend in priority order for the platform
-  let preferredBackend: PlatformVaultInfo["preferredBackend"] = "file";
-
-  if (platform === "linux") {
-    const secretService = await createSecretServiceVault({ appName: "buddy" });
-    if (secretService) {
-      availableBackends.push("secret-service");
-      preferredBackend = "secret-service";
-      await secretService.close();
-    }
-    // File is always available as fallback
-    availableBackends.push("file");
-  } else if (platform === "win32") {
-    const wincred = await createWinCredVault({ appName: "buddy" });
-    if (wincred) {
-      availableBackends.push("wincred");
-      preferredBackend = "wincred";
-      await wincred.close();
-    }
-    availableBackends.push("file");
-  } else if (platform === "darwin") {
-    const keychain = await createKeychainVault({ appName: "buddy" });
-    if (keychain) {
-      availableBackends.push("keychain");
-      preferredBackend = "keychain";
-      await keychain.close();
-    }
-    availableBackends.push("file");
-  } else {
-    // Unknown platform, file only
-    availableBackends.push("file");
+  if (process.platform !== "linux") {
+    return { platform: process.platform, preferredBackend: "none", availableBackends: [] };
   }
 
-  return { platform, preferredBackend, availableBackends };
+  const vault = await createSecretServiceVault({ appName: "buddy", serviceName: "buddy-credentials" });
+  if (!vault) {
+    return { platform: process.platform, preferredBackend: "none", availableBackends: [] };
+  }
+
+  try {
+    await verifyVault(vault);
+    return { platform: process.platform, preferredBackend: "secret-service", availableBackends: ["secret-service"] };
+  } catch {
+    return { platform: process.platform, preferredBackend: "none", availableBackends: [] };
+  } finally {
+    await vault.close();
+  }
 }
 
-/** Create the best available vault for the current platform.
- *  Requires a file vault config to be passed for the fallback. */
+/**
+ * Create a verified native OS vault.
+ *
+ * The file vault is intentionally not a production fallback: it stores
+ * credentials in plaintext. Unsupported platforms and locked/unavailable
+ * keyrings fail closed; callers may instead use provider environment keys.
+ */
 export async function createBestVault(
   options: VaultOptions,
-  fileConfig: FileVaultConfig,
+  _fileConfig?: FileVaultConfig,
 ): Promise<CredentialVault> {
-  // Allow forcing a specific backend via environment variable
-  const forcedBackend = process.env.BUDDY_VAULT_BACKEND;
+  const forcedBackend = process.env.BUDDY_VAULT_BACKEND?.trim();
   if (forcedBackend) {
-    const vault = await createVaultByName(
-      forcedBackend as "secret-service" | "wincred" | "keychain" | "file",
-      options,
-      fileConfig
+    if (forcedBackend === "file") {
+      throw new SecureVaultUnavailableError(
+        "The plaintext file vault is disabled for provider credentials. Use the operating-system keyring or an environment variable.",
+      );
+    }
+    if (forcedBackend !== "secret-service") {
+      throw new SecureVaultUnavailableError(
+        "The requested credential backend is not security-verified for this BUDDY release.",
+      );
+    }
+  }
+
+  if (process.platform !== "linux") {
+    throw new SecureVaultUnavailableError(
+      "A verified native credential vault is not available for this operating system yet. BUDDY will not store provider keys in plaintext; use provider environment variables instead.",
     );
-    if (vault) return vault;
-    throw new Error(`Forced vault backend '${forcedBackend}' is not available`);
   }
 
-  const platform = process.platform;
-
-  // Try platform-specific backends in order of preference
-  if (platform === "linux") {
-    const vault = await createSecretServiceVault(options);
-    if (vault) {
-      // Verify the vault actually works by testing both list and set operations
-      try {
-        await vault.list();
-        // Test set operation with a dummy credential
-        await vault.set({
-          id: "__test__",
-          label: "test",
-          secret: "test",
-          metadata: {},
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-        // Clean up test credential
-        await vault.delete("__test__");
-        return vault;
-      } catch (err) {
-        try { await vault.close(); } catch {}
-        // Fall through to file vault
-      }
-    }
-  } else if (platform === "win32") {
-    const vault = await createWinCredVault(options);
-    if (vault) {
-      try {
-        await vault.list();
-        await vault.set({
-          id: "__test__",
-          label: "test",
-          secret: "test",
-          metadata: {},
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-        await vault.delete("__test__");
-        return vault;
-      } catch {
-        try { await vault.close(); } catch {}
-      }
-    }
-  } else if (platform === "darwin") {
-    const vault = await createKeychainVault(options);
-    if (vault) {
-      try {
-        await vault.list();
-        await vault.set({
-          id: "__test__",
-          label: "test",
-          secret: "test",
-          metadata: {},
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-        await vault.delete("__test__");
-        return vault;
-      } catch {
-        try { await vault.close(); } catch {}
-      }
-    }
+  const vault = await createSecretServiceVault(options);
+  if (!vault) {
+    throw new SecureVaultUnavailableError(
+      "Linux Secret Service is unavailable. Unlock or install a supported desktop keyring, or provide the provider key through its environment variable. No plaintext fallback was attempted.",
+    );
   }
 
-  // Fallback to file vault (always available)
-  return new FileVault(options, fileConfig);
+  try {
+    await verifyVault(vault);
+    return vault;
+  } catch {
+    await vault.close();
+    throw new SecureVaultUnavailableError(
+      "Linux Secret Service is present but locked, denied, or not usable. Unlock the OS keyring or use a provider environment variable. No plaintext fallback was attempted.",
+    );
+  }
 }
 
-/** Create a specific vault by backend name. */
+async function verifyVault(vault: CredentialVault): Promise<void> {
+  const id = "__buddy_vault_healthcheck__:" + randomUUID();
+  const secret = "buddy-vault-healthcheck-" + randomUUID();
+  const now = new Date().toISOString();
+  const stored = await vault.set({
+    id,
+    label: "BUDDY credential vault health check",
+    secret,
+    metadata: { purpose: "health-check" },
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (!stored.ok) throw new Error("Vault write health check failed.");
+
+  let verificationError: Error | undefined;
+  try {
+    const retrieved = await vault.get(id);
+    if (!retrieved.ok || retrieved.value?.secret !== secret) {
+      throw new Error("Vault read-back health check failed.");
+    }
+  } catch {
+    verificationError = new Error("Vault read-back health check failed.");
+  } finally {
+    const deleted = await vault.delete(id);
+    if (!deleted.ok || deleted.value !== true) {
+      throw new Error("Vault cleanup health check failed.");
+    }
+  }
+  if (verificationError) throw verificationError;
+
+  const afterDelete = await vault.get(id);
+  if (!afterDelete.ok || afterDelete.value !== undefined) {
+    throw new Error("Vault deletion health check failed.");
+  }
+}
+
+/** Create a specific backend. FileVault remains available for isolated tests only. */
 export async function createVaultByName(
-  backend: "secret-service" | "wincred" | "keychain" | "file",
+  backend: NativeVaultBackend | "file",
   options: VaultOptions,
   fileConfig: FileVaultConfig,
 ): Promise<CredentialVault | null> {
   switch (backend) {
     case "secret-service":
-      return createSecretServiceVault(options);
+      return process.platform === "linux" ? createSecretServiceVault(options) : null;
     case "wincred":
-      return createWinCredVault(options);
+      return process.platform === "win32" ? createWinCredVault(options) : null;
     case "keychain":
-      return createKeychainVault(options);
+      return process.platform === "darwin" ? createKeychainVault(options) : null;
     case "file":
       return new FileVault(options, fileConfig);
-    default:
-      return null;
   }
 }
 
-/** Vault factory that can be used for dependency injection. */
-export const vaultFactory: VaultFactory = async (options) => {
-  // This requires fileConfig to be passed; use createBestVault directly instead
-  throw new Error("vaultFactory requires fileConfig; use createBestVault instead");
-};
+/** VaultFactory requires explicit file configuration and is intentionally not a default. */
+export const vaultFactory: VaultFactory = async () => {
+  throw new SecureVaultUnavailableError("Use createBestVault() to create a verified native OS credential vault.");
+}
