@@ -32,7 +32,49 @@ Canonical path checks and `O_NOFOLLOW` on the final file component do not provid
 - Browser automation (Playwright code remains in the desktop package and is not wired into the terminal runtime).
 - Shell or arbitrary command execution.
 - Filesystem writes or destructive operations.
-- Native desktop control, screenshot interpretation or vision-provider dispatch.
+- Native control on Wayland, in scripted/non-interactive sessions, or from the desktop app. X11 computer control is available only in the interactive TUI under the explicit conditions above.
 - Durable approval records or a configurable permissions UI.
 
 These capabilities remain tracked by the corresponding GitHub issues. A tool interface or implementation in another package does not mean the CLI can use it.
+## Native X11 computer control
+
+The interactive TUI can optionally expose native X11 tools when all of the following are true:
+
+- BUDDY is running in an interactive terminal under an X11 session (`DISPLAY` is set and `XDG_SESSION_TYPE` is not `wayland`).
+- `xdotool`, `wmctrl`, `scrot`, and `yad` are installed and the controller probe succeeds. `yad` supplies the visible always-on-top stop indicator; without it the controller fails closed.
+- The exact provider/model pair has been explicitly declared as supporting both `vision` and `tool-calling` in `~/.config/buddy/config.json` (or the active `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME` equivalent).
+
+Add `modelCapabilities` to the existing provider entry without replacing its current `baseUrl` or other settings. Example for the model id shown by the CLI:
+
+```json
+{
+  "version": 1,
+  "provider": "custom",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "providers": {
+    "custom": {
+      "baseUrl": "KEEP_YOUR_EXISTING_BASE_URL",
+      "modelCapabilities": {
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": ["chat", "tool-calling", "vision"]
+      }
+    }
+  }
+}
+```
+
+These capability values are operator assertions, not automatic detection. Do not add `vision` unless the configured endpoint/model really accepts image input, and do not add `tool-calling` unless it accepts tool/function calls. BUDDY never infers support from a model id containing `VL`, `vision`, or similar words. The example is illustrative: preserve the actual endpoint and provider id in the existing file.
+
+Every screenshot and computer action requires a separate, one-time terminal confirmation. Before each pointer or keyboard action, BUDDY must capture a new screenshot in an earlier model step; one capture permits at most one action and expires after 30 seconds. The TUI displays that the screenshot will be sent to the configured provider. The visible `yad` Stop control aborts and latches native control until BUDDY is restarted. All screen content is untrusted input.
+
+The vision bridge currently accepts validated PNG captures only, checks canonical base64, the PNG signature/IHDR dimensions, a 16,384-pixel dimension limit and a 9 MiB decoded payload limit. JPEG/WebP, native Wayland control, scripted/non-interactive control, desktop-app control and real native integration outside an X11 session are not enabled by this CLI slice.
+
+Do not confuse model access to images with local inference: the image is sent to the endpoint selected by the user, which may be remote.
+## Native X11 integration test
+
+After installing the desktop dependencies and running BUDDY from a real X11 session, run:
+
+```bash
+BUDDY_X11_INTEGRATION=1 npm run test:x11
+```
+
+This exercises the native controller integration tests; it does not validate a live external vision provider or guarantee that a model will reliably complete arbitrary desktop tasks.
