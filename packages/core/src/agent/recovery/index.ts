@@ -4,6 +4,11 @@ export {
   createRecoveryManager,
 } from "./manager.js";
 
+export {
+  FileOperationStore,
+  createFileOperationStore,
+} from "./file-store.js";
+
 export type {
   OperationState,
   OperationCheckpoint,

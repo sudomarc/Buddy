@@ -2,10 +2,14 @@ import {
   AgentRuntime,
   type ChatMessage,
   type MessageContentPart,
+  createRecoveryManager,
+  FileOperationStore,
 } from "@buddy/core";
 import { resolveTarget } from "./resolve.js";
 import { writeOut } from "./output.js";
 import { createTools } from "./tools.js";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 export interface RunPromptOptions {
   baseUrl?: string;
@@ -18,6 +22,12 @@ export interface RunPromptOptions {
   json: boolean;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+}
+
+function getCliDataDir(): string {
+  const envDir = process.env.BUDDY_DATA_DIR;
+  if (envDir) return envDir;
+  return join(homedir(), ".buddy", "cli");
 }
 
 export async function runPrompt(options: RunPromptOptions): Promise<number> {
@@ -45,13 +55,24 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
   }
   messages.push({ role: "user", content: options.prompt });
 
-  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps);
+  // Create recovery manager with file-based persistence for CLI
+  const dataDir = getCliDataDir();
+  const operationStore = new FileOperationStore(dataDir);
+  const recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
+
+  // Start recovery manager to load persisted operations and recover interrupted ones
+  await recoveryManager.start();
+
+  const buddy = new AgentRuntime(target.adapter, tools, policy, options.maxSteps, recoveryManager);
   const result = await buddy.run({
     userId: "local-cli",
     model,
     messages,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
+
+  // Stop recovery manager
+  await recoveryManager.stop();
 
   if (options.json) {
     writeOut(JSON.stringify({
