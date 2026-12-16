@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'main.js');
@@ -52,7 +52,63 @@ test('the interactive interface drives the pickers, key entry and a streaming tu
     '/quit\r',
   ];
 
-  const child = spawn('script', ['-qec', `BUDDY_CONFIG_DIR=${directory} node ${cli}`, '/dev/null'], {
+  const bin = join(directory, 'bin');
+  await mkdir(bin);
+  const storePath = join(directory, 'secrets.json');
+  const fakeScript = String.raw`#!/usr/bin/env node
+import fs from 'node:fs';
+const dbPath = process.env.BUDDY_FAKE_SECRET_STORE;
+const [command, ...args] = process.argv.slice(2);
+const load = () => { try { return JSON.parse(fs.readFileSync(dbPath, 'utf8')); } catch { return []; } };
+const save = (records) => fs.writeFileSync(dbPath, JSON.stringify(records));
+const pairs = (values) => { const result = {}; for (let i = 0; i + 1 < values.length; i += 2) result[values[i]] = values[i + 1]; return result; };
+const matches = (record, wanted) => Object.entries(wanted).every(([key, value]) => record.attributes[key] === value);
+if (command === '--version') { process.stdout.write('fake-secret-tool 1.0\n'); process.exit(0); }
+const records = load();
+if (command === 'store') {
+  const labelIndex = args.indexOf('--label');
+  const label = args[labelIndex + 1];
+  const attributes = pairs(args.slice(labelIndex + 2));
+  const secret = fs.readFileSync(0, 'utf8');
+  const oldIndex = records.findIndex((record) => matches(record, { application: attributes.application, provider: attributes.provider }));
+  const record = { id: attributes.provider, label, attributes, secret };
+  if (oldIndex >= 0) records[oldIndex] = record; else records.push(record);
+  save(records); process.exit(0);
+}
+if (command === 'lookup') {
+  const wanted = pairs(args);
+  const record = records.find((item) => matches(item, wanted));
+  if (!record) process.exit(1);
+  process.stdout.write(record.secret + '\n'); process.exit(0);
+}
+if (command === 'clear') {
+  const wanted = pairs(args);
+  const remaining = records.filter((item) => !matches(item, wanted));
+  if (remaining.length === records.length) process.exit(1);
+  save(remaining); process.exit(0);
+}
+if (command === 'search') {
+  const values = args.filter((value) => value !== '--all' && value !== '--unlock');
+  const wanted = pairs(values);
+  const found = records.filter((item) => matches(item, wanted));
+  if (found.length === 0) process.exit(1);
+  for (const record of found) {
+    process.stdout.write('[' + record.id + ']\n');
+    process.stdout.write('label = ' + record.label + '\n');
+    process.stdout.write('secret = ' + record.secret + '\n');
+    process.stdout.write('created = 2026-01-01 00:00:00\n');
+    process.stdout.write('modified = 2026-01-01 00:00:00\n');
+    for (const [key, value] of Object.entries(record.attributes)) process.stdout.write('attribute.' + key + ' = ' + value + '\n');
+    process.stdout.write('\n');
+  }
+  process.exit(0);
+}
+process.exit(2);
+`;
+  await writeFile(join(bin, 'secret-tool'), fakeScript, 'utf8');
+  await (await import('node:fs/promises')).chmod(join(bin, 'secret-tool'), 0o755);
+
+  const child = spawn('script', ['-qec', `BUDDY_CONFIG_DIR=${directory} BUDDY_FAKE_SECRET_STORE=${storePath} PATH=${bin}:${process.env.PATH} node ${cli}`, '/dev/null'], {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let output = '';
