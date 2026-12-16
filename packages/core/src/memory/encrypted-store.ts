@@ -225,6 +225,7 @@ export class EncryptedMemoryStore implements MemoryStore {
         source,
         encrypted.createdAt,
         encrypted.updatedAt,
+        userKey,
       );
       this.cache.set(this.cacheKey(userId, encrypted.id), { __encrypted: true, ...upgraded } as any);
       await this.writeCache();
@@ -242,9 +243,10 @@ export class EncryptedMemoryStore implements MemoryStore {
     source: string | undefined,
     createdAt: string,
     updatedAt: string,
+    userKey?: Uint8Array,
   ): Promise<EncryptedRecord> {
-    const userKey = await this.getUserKey(userId);
-    const recordKey = this.deriveRecordKey(userKey, userId, id);
+    const encryptionKey = userKey ?? await this.getUserKey(userId);
+    const recordKey = this.deriveRecordKey(encryptionKey, userId, id);
 
     // Each field is encrypted independently with its own fresh AES-GCM nonce.
     const encryptedContent = this.encrypt(content, recordKey);
