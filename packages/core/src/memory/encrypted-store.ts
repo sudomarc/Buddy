@@ -200,7 +200,7 @@ export class EncryptedMemoryStore implements MemoryStore {
       ? this.decrypt(encrypted.source, encrypted.sourceIv ?? encrypted.iv, encrypted.sourceTag!, recordKey)
       : undefined;
 
-    return {
+    const record: MemoryRecord = {
       id: encrypted.id,
       userId: encrypted.userId,
       content,
@@ -209,6 +209,28 @@ export class EncryptedMemoryStore implements MemoryStore {
       updatedAt: encrypted.updatedAt,
       ...(source ? { source } : {}),
     };
+
+    // Upgrade legacy version-1 records as they are read. This preserves
+    // readability while ensuring old shared-nonce ciphertext is not written
+    // again after a successful decryption.
+    const needsNonceUpgrade = encrypted.contentIv === undefined
+      || encrypted.categoryIv === undefined
+      || (encrypted.source !== undefined && encrypted.sourceIv === undefined);
+    if (needsNonceUpgrade && this.cache) {
+      const upgraded = await this.encryptRecord(
+        userId,
+        encrypted.id,
+        content,
+        record.category,
+        source,
+        encrypted.createdAt,
+        encrypted.updatedAt,
+      );
+      this.cache.set(this.cacheKey(userId, encrypted.id), { __encrypted: true, ...upgraded } as any);
+      await this.writeCache();
+    }
+
+    return record;
   }
 
   /** Encrypt a record for storage. */
