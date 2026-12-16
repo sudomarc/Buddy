@@ -28,6 +28,7 @@ export function resolveProviderDefinition(
       local: isLoopback(custom.baseUrl),
       note: "Configured endpoint.",
       protocol: "openai-compatible",
+      ...(custom.modelCapabilities ? { modelCapabilities: custom.modelCapabilities } : {}),
     };
   }
 
@@ -35,6 +36,7 @@ export function resolveProviderDefinition(
     ...(builtin as ProviderDefinition),
     baseUrl: custom?.baseUrl ?? (builtin as ProviderDefinition).baseUrl,
     ...(custom?.label ? { label: custom.label } : {}),
+    ...(custom?.modelCapabilities ? { modelCapabilities: custom.modelCapabilities } : {}),
   };
 }
 
@@ -47,6 +49,7 @@ export function listProviders(config: BuddyConfig): ProviderDefinition[] {
       ...provider,
       baseUrl: custom.baseUrl,
       ...(custom.label ? { label: custom.label } : {}),
+      ...(custom.modelCapabilities ? { modelCapabilities: custom.modelCapabilities } : {}),
     };
   });
 
@@ -61,6 +64,7 @@ export function listProviders(config: BuddyConfig): ProviderDefinition[] {
       local: isLoopback(custom.baseUrl),
       note: "Configured endpoint.",
       protocol: "openai-compatible",
+      ...(custom.modelCapabilities ? { modelCapabilities: custom.modelCapabilities } : {}),
     });
   }
 

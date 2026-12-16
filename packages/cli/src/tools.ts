@@ -1,17 +1,26 @@
 import {
   PermissionPolicy,
   ToolRegistry,
+  registerComputerTools,
   registerFilesystemTools,
+  type ComputerController,
 } from "@buddy/core";
 import { constants as fsConstants } from "node:fs";
 import { open, lstat, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const filesystemToolNames = ["fs_read", "fs_list", "fs_stat", "fs_search"] as const;
+const computerToolNames = [
+  "computer_capture_screen", "computer_move_pointer", "computer_click_pointer",
+  "computer_drag_pointer", "computer_scroll_pointer", "computer_type_text",
+  "computer_press_keys", "computer_list_windows", "computer_focus_window",
+] as const;
 
 export interface CreateToolsOptions {
   /** Enable the approved read-only tools. Set only in an interactive TUI. */
   enableFilesystem?: boolean;
+  /** Native computer controller. Exposed only after explicit model-capability opt-in. */
+  computerController?: ComputerController;
   /** Directories BUDDY may inspect. Defaults to the current working directory only. */
   allowedRoots?: string[];
   /** Maximum size of a file that may be read by the model. */
@@ -157,9 +166,14 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
     });
   }
 
+  if (options.computerController) {
+    registerComputerTools(tools, options.computerController);
+  }
+
   const policy = new PermissionPolicy([
     { toolName: "get_time", mode: "allow", maxAutoApprovedRisk: "routine" },
     ...filesystemToolNames.map((toolName) => ({ toolName, mode: "ask" as const })),
+    ...(options.computerController ? computerToolNames.map((toolName) => ({ toolName, mode: "ask" as const })) : []),
   ]);
   return { tools, policy };
 }

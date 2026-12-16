@@ -87,3 +87,28 @@ test("filesystem tools are not exposed to non-interactive or desktop composition
   assert.equal(tools.get("fs_read"), undefined);
   assert.equal(tools.get("fs_list"), undefined);
 });
+
+test('native computer tools are registered only when a controller is supplied and all require confirmation', () => {
+  const controller = {
+    captureScreen: async () => ({}),
+    movePointer: async () => undefined,
+    clickPointer: async () => undefined,
+    dragPointer: async () => undefined,
+    scrollPointer: async () => undefined,
+    typeText: async () => undefined,
+    pressKeys: async () => undefined,
+    listWindows: async () => [],
+    focusWindow: async () => undefined,
+    stop: () => undefined,
+    reset: () => undefined,
+  };
+  const { tools, policy } = createTools({ enableFilesystem: true, computerController: controller });
+  for (const name of [
+    'computer_capture_screen', 'computer_move_pointer', 'computer_click_pointer',
+    'computer_drag_pointer', 'computer_scroll_pointer', 'computer_type_text',
+    'computer_press_keys', 'computer_list_windows', 'computer_focus_window',
+  ]) {
+    assert.ok(tools.get(name), name + ' is registered');
+    assert.equal(policy.evaluate(name, 'sensitive').requiresConfirmation, true, name + ' requires confirmation');
+  }
+});

@@ -1,3 +1,4 @@
+import type { ModelCapability } from "@buddy/core";
 import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { authPath, configPath } from "./paths.js";
@@ -11,6 +12,8 @@ export class ConfigError extends Error {
 export interface CustomProvider {
   label?: string;
   baseUrl: string;
+  /** Explicit capabilities declared by the operator for each exact model id. */
+  modelCapabilities?: Record<string, ModelCapability[]>;
 }
 
 /** Non-secret settings. This file never contains a credential. */
@@ -162,6 +165,21 @@ function validateConfig(value: unknown, path: string): BuddyConfig {
       if (entry.label !== undefined) {
         if (typeof entry.label !== "string") throw new ConfigError(`'${path}' provider '${id}' has an invalid label.`);
         provider.label = entry.label;
+      }
+      if (entry.modelCapabilities !== undefined) {
+        if (!isRecord(entry.modelCapabilities)) {
+          throw new ConfigError(path + " provider " + id + " has invalid modelCapabilities.");
+        }
+        const allowed = new Set<ModelCapability>(["chat", "tool-calling", "vision", "audio-input", "audio-output", "streaming"]);
+        const capabilities: Record<string, ModelCapability[]> = {};
+        for (const [modelId, values] of Object.entries(entry.modelCapabilities)) {
+          if (!modelId.trim() || !Array.isArray(values) || values.length === 0
+            || values.some((value) => typeof value !== "string" || !allowed.has(value as ModelCapability))) {
+            throw new ConfigError(path + " provider " + id + " has invalid capabilities for model " + modelId + ".");
+          }
+          capabilities[modelId] = [...new Set(values as ModelCapability[])];
+        }
+        provider.modelCapabilities = capabilities;
       }
       providers[id] = provider;
     }
