@@ -100,7 +100,7 @@ export async function promptToolApproval(
     ? /^\[redacted (\d+) characters\]$/.exec(rawText)?.[1] ?? String(rawText.length)
     : "unknown";
   const approvalArguments = toolName === "computer_type_text"
-    ? { ...arguments_, text: \`[hidden: \${redactedLength} characters]\` }
+    ? { ...arguments_, text: "[hidden: " + redactedLength + " characters]" }
     : arguments_;
   const hiddenComputerText = toolName === "computer_type_text";
   const details = describeToolArguments(approvalArguments);
