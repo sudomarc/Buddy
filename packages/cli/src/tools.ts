@@ -2,7 +2,6 @@ import {
   PermissionPolicy,
   ToolRegistry,
   registerFilesystemTools,
-  type ToolContext,
 } from "@buddy/core";
 import { constants as fsConstants } from "node:fs";
 import { open, lstat, readdir, realpath, stat } from "node:fs/promises";
