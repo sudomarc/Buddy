@@ -18,7 +18,7 @@
 - A provider-neutral `ChatProvider` contract.
 - An OpenAI-compatible adapter as the first protocol adapter.
 - Explicit allow/ask/deny tool permissions; default deny.
-- Encrypted-memory interim hardening: every newly encrypted field uses an independent AES-256-GCM nonce; legacy version-1 records remain readable through the old `iv` field; decrypted reads must not replace ciphertext in the persistence cache. This is a compatibility-preserving correction, not completion of the durable-memory or OS-keychain requirements in issues #2 and #3.
+- Encrypted-memory interim hardening: every newly encrypted field uses an independent AES-256-GCM nonce; legacy version-1 records remain readable through the old `iv` field and are re-encrypted with per-field nonces when successfully read; decrypted reads must not replace ciphertext in the persistence cache. This is a compatibility-preserving correction, not completion of the durable-memory or OS-keychain requirements in issues #2 and #3.
 - Strict Ajv-backed JSON Schema validation at the ToolRegistry boundary; schemas compile at registration and arguments validate before handler execution.
 - The first native ComputerController host targets Linux X11 in a separate `@buddy/computer-x11` package, using `xdotool`, `wmctrl` and `scrot`.
 - The shared ComputerController contract includes `stop()`/`reset()`; emergency stop latches until an explicit reset.
