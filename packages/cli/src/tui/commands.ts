@@ -1,4 +1,4 @@
-import { OpenAICompatibleProvider } from "@buddy/core";
+import { OpenAICompatibleProvider, type CredentialVaultService } from "@buddy/core";
 import { resolveProviderDefinition, listProviders } from "../config/active.js";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { fingerprint, resolveCredential } from "../config/credentials.js";
@@ -24,8 +24,10 @@ export interface CommandContext {
   state: TuiState;
   io: TerminalIo;
   env: NodeJS.ProcessEnv;
-  /** Writes the configuration and credential stores to disk. */
+  /** Writes non-secret configuration to disk. */
   persist: () => Promise<void>;
+  /** Native OS keyring; absent when no secure backend is available. */
+  credentialVault?: CredentialVaultService;
 }
 
 export const COMMAND_HELP: Array<{ command: string; description: string }> = [
@@ -186,6 +188,11 @@ async function connectProvider(context: CommandContext): Promise<void> {
     io.output.write(`${io.styler.muted(`Endpoint saved for ${provider.id}.`)}\n`);
   }
 
+  if (!context.credentialVault && provider.requiresKey) {
+    io.output.write(`${io.styler.danger("Secure OS keyring unavailable. No credential was stored.")} Set the provider environment variable or unlock a supported keyring.\n`);
+    return;
+  }
+
   const key = await readSecret(
     provider.requiresKey
       ? `${provider.label} API key:`
@@ -200,22 +207,42 @@ async function connectProvider(context: CommandContext): Promise<void> {
       return;
     }
   } else {
+    if (!context.credentialVault) {
+      io.output.write(`${io.styler.danger("Secure OS keyring unavailable. No credential was stored.")}\n`);
+      return;
+    }
     const now = new Date().toISOString();
     const previous = state.auth.accounts[provider.id];
-    state.auth.accounts = {
-      ...state.auth.accounts,
-      [provider.id]: {
-        providerId: provider.id,
+    try {
+      await context.credentialVault.storeCredential({
+        id: provider.id,
         label: provider.label,
-        type: "api-key",
-        key,
+        secret: key,
+        metadata: { provider: provider.id },
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
-      },
-    };
-    await context.persist();
+      });
+      const saved = await context.credentialVault.getCredential(provider.id);
+      if (!saved || saved.secret !== key) {
+        throw new Error("OS keyring read-back verification failed.");
+      }
+      state.auth.accounts = {
+        ...state.auth.accounts,
+        [provider.id]: {
+          providerId: provider.id,
+          label: provider.label,
+          type: "api-key",
+          key: saved.secret,
+          createdAt: saved.createdAt,
+          updatedAt: saved.updatedAt,
+        },
+      };
+    } catch {
+      io.output.write(`${io.styler.danger("The OS keyring could not save and verify this credential. No plaintext fallback was used.")}\n`);
+      return;
+    }
     io.output.write(
-      `${io.styler.mineral(`Saved credential for ${provider.label}.`)} `
+      `${io.styler.mineral(`Saved credential for ${provider.label} in the OS keyring.`)} `
       + `${io.styler.muted(`sha256:${fingerprint(key)}`)}\n`,
     );
   }
