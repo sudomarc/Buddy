@@ -87,6 +87,7 @@ test("screenshot approval explicitly discloses provider transmission", async () 
   input.emit("data", "n\n");
   assert.equal(await pending, false);
   assert.match(output.value, /sends the image to the configured model provider/i);
+  assert.match(output.value, /no additional arguments/i);
   keys.close();
 });
 
