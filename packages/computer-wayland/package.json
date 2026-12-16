@@ -1,0 +1,30 @@
+{
+  "name": "@buddy/computer-wayland",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Wayland computer controller for BUDDY",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build --pretty false",
+    "test": "node --test dist/tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@buddy/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  }
+}
