@@ -95,7 +95,15 @@ export async function promptToolApproval(
     return false;
   }
 
-  const details = describeToolArguments(arguments_);
+  const rawText = arguments_.text;
+  const redactedLength = typeof rawText === "string"
+    ? /^\[redacted (\d+) characters\]$/.exec(rawText)?.[1] ?? String(rawText.length)
+    : "unknown";
+  const approvalArguments = toolName === "computer_type_text"
+    ? { ...arguments_, text: \`[hidden: \${redactedLength} characters]\` }
+    : arguments_;
+  const hiddenComputerText = toolName === "computer_type_text";
+  const details = describeToolArguments(approvalArguments);
   const preview = details.length > 0 ? details : ["(no additional arguments)"];
   const rendered = preview.join("\n");
   if (rendered.length > 4096) {
@@ -108,10 +116,11 @@ export async function promptToolApproval(
     : toolName.startsWith("computer_")
       ? "This performs a real action on your desktop. Approve only if the target and effect are correct.\n"
       : "";
+  const hiddenComputerText = toolName === "computer_type_text";
   const hiddenValues = details.some((line) => line.endsWith(": [hidden]"));
   options.output.write(
-    options.styler.danger("Permission required") + " · " + describeToolAction(toolName, arguments_) + "\n"
-    + options.styler.muted(disclosure + "This approval applies to this exact call only. Review the arguments below.\n")
+    options.styler.danger("Permission required") + " · " + describeToolAction(toolName, approvalArguments) + "\n"
+    + options.styler.muted(disclosure + (hiddenComputerText ? "Typed text is hidden; only its length is shown.\n" : "") + "This approval applies to this exact call only. Review the arguments below.\n")
     + preview.map((line) => "  " + line).join("\n") + "\n"
     + (hiddenValues ? options.styler.muted("Credential-like values are hidden from this preview.\n") : ""),
   );

@@ -73,7 +73,7 @@ export interface ConfirmationPolicy {
 
 /** Default confirmation policy. */
 export const DEFAULT_CONFIRMATION_POLICY: ConfirmationPolicy = {
-  requireConfirmationFor: ["high", "critical"],
+  requireConfirmationFor: ["medium", "high", "critical"],
   autoApproveActions: [],
   autoDenyActions: [],
   maxConfirmationsPerSession: 50,

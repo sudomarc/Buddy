@@ -2,6 +2,7 @@ import type { ModelCapability } from "@buddy/core";
 import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { authPath, configPath } from "./paths.js";
+import { isComputerMode, type ComputerMode } from "../computer/mode.js";
 
 /** A configuration or credential file that exists but cannot be used as written. */
 export class ConfigError extends Error {
@@ -25,6 +26,8 @@ export interface BuddyConfig {
   model?: string;
   /** User-defined or overridden provider endpoints, keyed by provider id. */
   providers?: Record<string, CustomProvider>;
+  /** Permission mode for native desktop control. Absent means "demande". */
+  computer?: { mode: ComputerMode };
 }
 
 /** One saved provider credential. */
@@ -184,6 +187,12 @@ function validateConfig(value: unknown, path: string): BuddyConfig {
       providers[id] = provider;
     }
     config.providers = providers;
+  }
+  if (value.computer !== undefined) {
+    if (!isRecord(value.computer) || !isComputerMode(value.computer.mode)) {
+      throw new ConfigError(`'${path}' has an invalid 'computer.mode' value; use libre, demande or observation.`);
+    }
+    config.computer = { mode: value.computer.mode };
   }
   return config;
 }

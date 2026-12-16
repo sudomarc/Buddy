@@ -8,7 +8,7 @@ import {
   ProviderDefinition, ProviderProtocol,
   createTools,
 } from "@buddy/cli";
-import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService } from "@buddy/core";
+import { OpenAICompatibleProvider, AnthropicProvider, GoogleProvider, AgentRuntime, type CredentialVaultService, createRecoveryManager, InMemoryOperationStore, GUIConfirmationUI, createTaskScheduler, TaskScheduler } from "@buddy/core";
 import type { AuthStore } from "@buddy/cli";
 import { EncryptedMemoryStore, FileVaultConfig } from "@buddy/core";
 import { createHash } from "node:crypto";
@@ -20,6 +20,9 @@ let mainWindow: BrowserWindow | null = null;
 let memoryStore: EncryptedMemoryStore | null = null;
 let credentialVault: CredentialVaultService | null = null;
 let authStore: AuthStore = emptyAuthStore();
+let recoveryManager: import("@buddy/core").RecoveryManager | null = null;
+let confirmationUI: GUIConfirmationUI | null = null;
+let taskScheduler: TaskScheduler | null = null;
 
 async function createWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
@@ -111,6 +114,29 @@ async function initializeMemoryStore(): Promise<void> {
   await memoryStore.initialize();
 }
 
+async function initializeRecoveryManager(): Promise<void> {
+  const appDataPath = app.getPath("userData");
+  const operationStore = new InMemoryOperationStore();
+  // Note: For desktop, we use InMemoryOperationStore with autoRecoverOnStartup
+  // In a full implementation, we'd use a persistent store like ElectronOperationStore
+  recoveryManager = createRecoveryManager({ autoRecoverOnStartup: true }, operationStore);
+  await recoveryManager.start();
+}
+
+async function initializeConfirmationUI(): Promise<void> {
+  confirmationUI = new GUIConfirmationUI(() => mainWindow);
+  // The GUIConfirmationUI uses IPC to show modal dialogs
+}
+
+async function initializeTaskScheduler(): Promise<void> {
+  const appDataPath = app.getPath("userData");
+  taskScheduler = createTaskScheduler({
+    persistTasks: true,
+    persistencePath: join(appDataPath, "tasks.json"),
+  });
+  await taskScheduler.start();
+}
+
 function getProviderAdapter(providerId: string, baseUrl: string, credential: any) {
   const provider = findBuiltinProvider(providerId);
   const protocol = provider?.protocol ?? "openai-compatible";
@@ -141,6 +167,9 @@ function getProviderAdapter(providerId: string, baseUrl: string, credential: any
 app.whenReady().then(async () => {
   await initializeCredentialVault();
   await initializeMemoryStore();
+  await initializeRecoveryManager();
+  await initializeConfirmationUI();
+  await initializeTaskScheduler();
   await createWindow();
 
   app.on("activate", () => {
@@ -150,6 +179,16 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+// Stop recovery manager and scheduler on app quit
+app.on("will-quit", async () => {
+  if (recoveryManager) {
+    await recoveryManager.stop();
+  }
+  if (taskScheduler) {
+    await taskScheduler.stop();
+  }
 });
 
 // IPC Handlers
@@ -286,7 +325,8 @@ ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string
 
   const { tools, policy } = createTools();
 
-  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps);
+  // Use recovery manager and confirmation UI if available
+  const buddy = new AgentRuntime(adapter, tools, policy, data.maxSteps, recoveryManager ?? undefined, confirmationUI ?? undefined);
   const result = await buddy.run({
     userId: data.userId,
     model: data.model,
@@ -294,6 +334,64 @@ ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string
   });
 
   return result;
+});
+
+// Note: The GUIConfirmationUI handles confirmation requests internally via IPC
+// The renderer will listen for "confirmation:request" and send "confirmation:response"
+
+// Scheduler IPC handlers
+ipcMain.handle("scheduler:create", async (_event, data: {
+  name: string;
+  description: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  recurrence: any;
+  priority?: string;
+  maxFailures?: number;
+  tags?: string[];
+  metadata?: Record<string, unknown>;
+}) => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  const task = await taskScheduler.createTask({
+    ...data,
+    priority: data.priority ?? "normal",
+    maxFailures: data.maxFailures ?? 3,
+    tags: data.tags ?? [],
+    metadata: data.metadata ?? {},
+    status: "pending",
+    enabled: true,
+  });
+  return task;
+});
+
+ipcMain.handle("scheduler:list", async () => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.getAllTasks();
+});
+
+ipcMain.handle("scheduler:run", async (_event, id: string) => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.runTaskNow(id);
+});
+
+ipcMain.handle("scheduler:remove", async (_event, id: string) => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.deleteTask(id);
+});
+
+ipcMain.handle("scheduler:enable", async (_event, id: string) => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.enableTask(id);
+});
+
+ipcMain.handle("scheduler:disable", async (_event, id: string) => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.disableTask(id);
+});
+
+ipcMain.handle("scheduler:getStats", async () => {
+  if (!taskScheduler) throw new Error("Task scheduler not initialized");
+  return taskScheduler.getStats();
 });
 
 ipcMain.handle("dialog:showOpen", async () => {

@@ -13,6 +13,10 @@ import { promptToolApproval } from "./prompt.js";
 import { describeToolAction, summarizeToolResult } from "./activity.js";
 import { X11ComputerController } from "@buddy/computer-x11";
 import { activeProvider, createTuiState, type TuiState } from "./state.js";
+import { DEFAULT_COMPUTER_MODE } from "../computer/mode.js";
+import { ComputerActionLog, GlobalStop, computerLogPath } from "../computer/guard.js";
+import { GuardedComputerController } from "../computer/controller.js";
+import { createComputerSession } from "../computer/session.js";
 
 export interface TuiOptions {
   input: RawInput;
@@ -86,6 +90,16 @@ export async function runTui(options: TuiOptions): Promise<number> {
     if (env.DISPLAY && !isWaylandSession) {
       try {
         computerController = await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
+        const stop = new GlobalStop();
+        const log = new ComputerActionLog(computerLogPath(env));
+        const guarded = new GuardedComputerController(computerController, stop, log);
+        context.computer = createComputerSession(
+          state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE,
+          stop,
+          guarded,
+          log,
+          (reason) => { for (const turn of activeTurns) turn.abort(new Error(reason)); },
+        );
         output.write(styler.muted("Native X11 computer control is available when explicitly enabled for this model.") + "\n");
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -118,10 +132,11 @@ export async function runTui(options: TuiOptions): Promise<number> {
         if (outcome === "exit") break;
         continue;
       }
-      await runTurn(context, line, reader, computerController);
+      await runTurn(context, line, reader);
     }
   } finally {
     reader.close();
+    for (const turn of activeTurns) turn.abort(new Error("BUDDY is exiting."));
     await computerController?.dispose();
     restoreRaw();
     await credentialVault?.close();
@@ -149,7 +164,6 @@ async function runTurn(
   context: CommandContext,
   prompt: string,
   reader: KeyReader | undefined,
-  computerController?: X11ComputerController,
 ): Promise<void> {
   const { io, state, env } = context;
   const provider = activeProvider(state);
@@ -177,9 +191,13 @@ async function runTurn(
     io.output.write(`\n${io.styler.muted("Interrupted.")}\n`);
     controller.abort(new Error("Interrupted by user."));
   });
+  activeTurns.add(controller);
 
   const modelCapabilities = provider.modelCapabilities?.[state.model] ?? [];
+  const computerController = context.computer?.controller;
+  const computerStopped = context.computer?.stop.isStopped === true;
   const computerEnabled = computerController !== undefined
+    && !computerStopped
     && modelCapabilities.includes("vision")
     && modelCapabilities.includes("tool-calling");
   const systemPrompt = SYSTEM_PROMPT
@@ -232,7 +250,7 @@ async function runTurn(
         ? ` · ${event.usage.inputTokens ?? 0} in / ${event.usage.outputTokens ?? 0} out`
         : "";
       io.output.write(`${io.styler.muted(`Done · ${event.steps} step${event.steps === 1 ? "" : "s"}${usage}`)}\n`);
-      atLineStart = true;
+      atLineStart = true;      atLineStart = true;
     }
   };
 
@@ -245,15 +263,25 @@ async function runTurn(
       signal: controller.signal,
       onEvent,
       ...(reader === undefined ? {} : { enableFilesystem: true }),
-      ...(computerEnabled ? { computerController } : {}),
-      onToolApproval: (request) => promptToolApproval(request.toolName, request.arguments, {
-        input: io.input,
-        output: io.output,
-        styler: io.styler,
-        interactive: io.interactive,
-        ...(reader === undefined ? {} : { keys: reader }),
-        signal: controller.signal,
-      }),
+      ...(computerEnabled ? { computerController, computerMode: context.computer?.mode ?? DEFAULT_COMPUTER_MODE } : {}),
+      onToolApproval: async (request) => {
+        const approved = await promptToolApproval(request.toolName, request.arguments, {
+          input: io.input,
+          output: io.output,
+          styler: io.styler,
+          interactive: io.interactive,
+          ...(reader === undefined ? {} : { keys: reader }),
+          signal: controller.signal,
+        });
+        if (request.toolName.startsWith("computer_")) {
+          await context.computer?.audit({
+            tool: request.toolName,
+            args: request.arguments,
+            decision: approved ? "approved" : "denied",
+          });
+        }
+        return approved;
+      },
     });
     state.messages = result.messages;
   } catch (error) {
@@ -265,10 +293,14 @@ async function runTurn(
     const detail = error instanceof Error ? error.message : String(error);
     io.output.write(`${io.styler.danger(detail)}\n`);
   } finally {
+    activeTurns.delete(controller);
     stopCancel?.();
     ensureLineStart();
   }
 }
+
+/** Abort controllers of turns currently running; /stop aborts all of them. */
+const activeTurns = new Set<AbortController>();
 
 function printBanner(context: CommandContext, version: string): void {
   const { io, state } = context;
