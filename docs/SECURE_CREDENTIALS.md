@@ -2,7 +2,7 @@
 
 ## Production behavior
 
-- Linux: BUDDY uses the desktop Secret Service through `secret-tool` (`libsecret-tools`). The keyring must be installed, running and unlocked for saved credentials to work.
+- Linux: BUDDY uses the desktop Secret Service through `secret-tool`, provided by the `libsecret-tools` package. The Debian package declares `libsecret-tools` as a runtime dependency. A compatible desktop keyring must be installed, running and unlocked for saved credentials to work.
 - Windows and macOS: the existing adapters are not enabled by the production vault factory. Their current command-line implementations require additional security fixes and native-host verification before they may store provider secrets.
 - Other platforms: no saved provider credentials are supported yet.
 - Environment variables remain supported on every platform. BUDDY never falls back to a plaintext credential file.
