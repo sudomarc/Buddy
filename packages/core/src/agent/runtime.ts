@@ -4,6 +4,7 @@ import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
 import { RecoveryManager, createRecoveryManager, InMemoryOperationStore } from "./recovery/index.js";
 import { ConfirmationUI, TerminalConfirmationUI, ConfirmationContext, ConfirmationRiskLevel, DEFAULT_CONFIRMATION_POLICY } from "./confirmation/index.js";
+import { TaskScheduler, createTaskScheduler } from "./scheduler/index.js";
 
 /** Progress events emitted while an agent run is in flight. */
 export type AgentRunEvent =
@@ -57,6 +58,7 @@ export class ToolApprovalDeniedError extends Error {
 export class AgentRuntime {
   private readonly recoveryManager: RecoveryManager;
   private readonly confirmationUI: ConfirmationUI;
+  private readonly scheduler: TaskScheduler;
 
   constructor(
     private readonly provider: ChatProvider,
@@ -65,12 +67,14 @@ export class AgentRuntime {
     private readonly maxSteps = 8,
     recoveryManager?: RecoveryManager,
     confirmationUI?: ConfirmationUI,
+    scheduler?: TaskScheduler,
   ) {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 32) {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
     this.recoveryManager = recoveryManager ?? createRecoveryManager({});
     this.confirmationUI = confirmationUI ?? new TerminalConfirmationUI(DEFAULT_CONFIRMATION_POLICY);
+    this.scheduler = scheduler ?? createTaskScheduler({ persistTasks: false });
   }
 
   /** Get the recovery manager for external access. */
@@ -81,6 +85,49 @@ export class AgentRuntime {
   /** Get the confirmation UI for external access. */
   getConfirmationUI(): ConfirmationUI {
     return this.confirmationUI;
+  }
+
+  /** Get the task scheduler for external access. */
+  getScheduler(): TaskScheduler {
+    return this.scheduler;
+  }
+
+  /**
+   * Schedule a plan for execution.
+   * @param plan The plan to execute
+   * @param recurrence The recurrence pattern for the scheduled task
+   * @returns The created scheduled task
+   */
+  async schedulePlan(
+    plan: { name: string; description: string; steps: Array<{ tool: string; arguments: Record<string, unknown> }> },
+    recurrence: import("./scheduler/index.js").RecurrencePattern
+  ): Promise<import("./scheduler/index.js").ScheduledTask> {
+    // Create a tool that executes the plan
+    const planExecutionTool = "plan_execution";
+
+    // Serialize the plan steps
+    const planData = {
+      name: plan.name,
+      description: plan.description,
+      steps: plan.steps,
+    };
+
+    // Create the scheduled task
+    const task = await this.scheduler.createTask({
+      name: `Plan: ${plan.name}`,
+      description: plan.description || `Execute plan: ${plan.name}`,
+      tool: planExecutionTool,
+      arguments: { plan: planData },
+      recurrence,
+      priority: "normal",
+      status: "pending",
+      enabled: true,
+      maxFailures: 3,
+      tags: ["plan"],
+      metadata: { planName: plan.name },
+    });
+
+    return task;
   }
 
   async run(options: AgentRunOptions): Promise<AgentRunResult> {
