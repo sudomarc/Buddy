@@ -1,6 +1,6 @@
 {
   "name": "@buddy/mobile",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "BUDDY Mobile Companion App",
   "type": "module",
@@ -57,7 +57,7 @@
   "expo": {
     "name": "BUDDY",
     "slug": "buddy-mobile",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
