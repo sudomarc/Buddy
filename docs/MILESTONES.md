@@ -67,10 +67,10 @@ Acceptance: mobile operates independently for supported features and securely de
 - [x] GitHub Pages deployment and public APT repository verified (VERIFIED: candidate 0.1.1 over HTTPS, signatures good).
 - [ ] Clean Debian/Ubuntu container install, upgrade, remove, and purge tests for each advertised architecture (NOT STARTED).
 - [ ] arm64 package built and tested (NOT STARTED).
-- [ ] Native security review and threat model.
-- [ ] Cross-platform compatibility matrix.
-- [ ] Installer signing, updates and recovery for the desktop app.
-- [ ] Accessibility, performance and reliability tests.
+- [ ] Native security review and threat model (NOT STARTED).
+- [ ] Cross-platform compatibility matrix (NOT STARTED).
+- [ ] Installer signing, updates and recovery for the desktop app (NOT STARTED).
+- [ ] Accessibility, performance and reliability tests (NOT STARTED).
 
 Acceptance: documented release gates pass on every platform declared supported. The CLI/APT slice satisfies local build, metadata, signature, tamper, and site checks but remains in progress until a signed public release is deployed and clean install journeys are verified.
 
