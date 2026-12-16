@@ -200,7 +200,7 @@ function redactRetainedScreenshotImages(messages: ChatMessage[]): ChatMessage[] 
       .join("\n");
     return {
       ...message,
-      content: [text, "[Desktop screenshot omitted from retained conversation history."]]
+      content: [text, "[Desktop screenshot omitted from retained conversation history.]"]
         .filter(Boolean)
         .join("\n"),
     };
