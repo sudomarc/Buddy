@@ -232,30 +232,6 @@ ipcMain.handle("auth:clear", async () => {
   return { ok: true };
 });
 
-ipcMain.handle("auth:save", async (_event, data: { providerId: string; label: string; key: string }) => {
-  const now = new Date().toISOString();
-  const auth = await refreshAuthStore();
-  const previous = auth.accounts[data.providerId];
-  await saveAccount({
-    providerId: data.providerId,
-    label: data.label,
-    type: "api-key",
-    key: data.key,
-    createdAt: previous?.createdAt ?? now,
-    updatedAt: now,
-  });
-  return { ok: true };
-});
-
-ipcMain.handle("auth:remove", async (_event, providerId: string) => {
-  const removed = await removeAccount(providerId);
-  return { ok: removed };
-});
-
-ipcMain.handle("auth:clear", async () => {
-  await clearAuth();
-  return { ok: true };
-});
 
 ipcMain.handle("models:list", async (_event, providerId: string) => {
   const config = await readConfig();
@@ -301,7 +277,7 @@ ipcMain.handle("memory:search", async (_event, userId: string, query: string) =>
 
 ipcMain.handle("chat:send", async (_event, data: { userId: string; model: string; providerId: string; messages: any[]; maxSteps: number }) => {
   const config = await readConfig();
-  const auth = await readAuth();
+  const auth = await refreshAuthStore();
   const providerDef = resolveProviderDefinition(config, data.providerId);
   if (!providerDef) throw new Error(`Unknown provider: ${data.providerId}`);
 
