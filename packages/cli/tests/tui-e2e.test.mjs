@@ -170,7 +170,8 @@ test('the terminal interface runs a streaming turn against the configured provid
 
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Hello from BUDDY\./);
-    assert.match(result.stdout, /custom\/test-model · 1 step · 3 in \/ 4 out/);
+    assert.match(result.stdout, /Done · 1 step/);
+    assert.equal(result.stdout.includes('custom/test-model'), false);
     assert.equal(provider.requests.length, 1);
     assert.equal(provider.requests[0].authorization, 'Bearer sk-test-key');
     assert.equal(provider.requests[0].body.model, 'test-model');

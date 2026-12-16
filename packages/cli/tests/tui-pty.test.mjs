@@ -137,7 +137,8 @@ process.exit(2);
     assert.match(plain, /Selected: Test provider/);
     assert.match(plain, /Saved credential for Test provider/);
     assert.match(plain, /Hello there\./);
-    assert.match(plain, /custom\/model-b · 1 step/);
+    assert.match(plain, /Done · 1 step/);
+    assert.equal(plain.includes("custom/model-b"), false);
     assert.equal(output.includes('sk-secret-value'), false, 'the key must never be echoed');
 
     const config = JSON.parse(await readFile(join(directory, 'config.json'), 'utf8'));

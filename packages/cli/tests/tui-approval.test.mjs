@@ -21,7 +21,27 @@ test("terminal approval requires an explicit y and Enter", async () => {
   const pending = promptToolApproval("fs_read", { path: "README.md" }, makePrompt(input, output, keys));
   input.emit("data", "y\n");
   assert.equal(await pending, true);
-  assert.match(output.value, /fs_read/);
+  assert.match(output.value, /Read file/);
+  assert.match(output.value, /path: "README.md"/);
+  assert.match(output.value, /exact call only/i);
+  keys.close();
+});
+
+test("approval previews mask credential-like arguments without hiding ordinary inputs", async () => {
+  const input = new EventEmitter();
+  const output = { value: "" };
+  const keys = new KeyReader(input);
+  const pending = promptToolApproval(
+    "fs_read",
+    { path: "README.md", apiKey: "never-print-this" },
+    makePrompt(input, output, keys),
+  );
+  input.emit("data", "n\n");
+  assert.equal(await pending, false);
+  assert.match(output.value, /Read file/);
+  assert.match(output.value, /path: "README.md"/);
+  assert.match(output.value, /api Key: \[hidden\]/);
+  assert.equal(output.value.includes("never-print-this"), false);
   keys.close();
 });
 
@@ -67,6 +87,7 @@ test("screenshot approval explicitly discloses provider transmission", async () 
   input.emit("data", "n\n");
   assert.equal(await pending, false);
   assert.match(output.value, /sends the image to the configured model provider/i);
+  assert.match(output.value, /no additional arguments/i);
   keys.close();
 });
 
