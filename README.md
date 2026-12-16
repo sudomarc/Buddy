@@ -80,6 +80,7 @@ npm run package:deb     # builds a self-contained binary and dist/buddy_<version
 - Roadmap: docs/ROADMAP.md
 - Delivery milestones: docs/MILESTONES.md
 - Computer engine: docs/COMPUTER_ENGINE.md
+- CLI tools and permission boundaries: docs/CLI_TOOLS.md
 - Release and packaging: docs/RELEASING.md
 - Security policy: SECURITY.md
 - Engineering rules: AGENTS.md

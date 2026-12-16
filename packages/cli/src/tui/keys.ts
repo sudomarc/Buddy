@@ -56,13 +56,27 @@ export class KeyReader {
   }
 
   /** Waits for the next key press. */
-  next(): Promise<Key> {
+  next(signal?: AbortSignal): Promise<Key> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("Input aborted."));
+    }
     const queued = this.queue.shift();
     if (queued) return Promise.resolve(queued);
     if (this.closed) return Promise.reject(new Error("Input stream closed."));
     return new Promise<Key>((resolve, reject) => {
-      this.pending = resolve;
-      this.pendingReject = reject;
+      const cleanup = (): void => signal?.removeEventListener("abort", onAbort);
+      const onResolve = (key: Key): void => { cleanup(); resolve(key); };
+      const onReject = (error: Error): void => { cleanup(); reject(error); };
+      const onAbort = (): void => {
+        if (this.pending !== onResolve) return;
+        this.pending = undefined;
+        this.pendingReject = undefined;
+        cleanup();
+        reject(signal?.reason instanceof Error ? signal.reason : new Error("Input aborted."));
+      };
+      this.pending = onResolve;
+      this.pendingReject = onReject;
+      signal?.addEventListener("abort", onAbort, { once: true });
     });
   }
 
@@ -71,6 +85,10 @@ export class KeyReader {
     this.stream.off("data", this.onData);
     this.stream.off("end", this.onEnd);
     if (this.escapeTimer) clearTimeout(this.escapeTimer);
+    const reject = this.pendingReject;
+    this.pending = undefined;
+    this.pendingReject = undefined;
+    reject?.(new Error("Input stream closed."));
   }
 
   private readonly onData = (chunk: Buffer | string): void => {

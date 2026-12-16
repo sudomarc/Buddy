@@ -3,6 +3,7 @@ import {
   OpenAICompatibleProvider,
   type AgentRunEvent,
   type ChatMessage,
+  type ToolApprovalRequest,
 } from "@buddy/core";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { createTools } from "../tools.js";
@@ -15,6 +16,9 @@ export interface AgentTurnInput {
   messages: ChatMessage[];
   signal?: AbortSignal;
   onEvent?: (event: AgentRunEvent) => void;
+  onToolApproval?: (request: ToolApprovalRequest) => Promise<boolean>;
+  /** Enable filesystem tools only from the interactive TUI. */
+  enableFilesystem?: boolean;
 }
 
 export interface AgentTurnResult {
@@ -35,7 +39,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     providerId: input.provider.id,
     ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
   });
-  const { tools, policy } = createTools();
+  const { tools, policy } = createTools({ enableFilesystem: true });
   const runtime = new AgentRuntime(provider, tools, policy, 8);
   return runtime.run({
     userId: "local-tui",
@@ -43,5 +47,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     messages: input.messages,
     ...(input.signal === undefined ? {} : { signal: input.signal }),
     ...(input.onEvent === undefined ? {} : { onEvent: input.onEvent }),
+    ...(input.onToolApproval === undefined ? {} : { onToolApproval: input.onToolApproval }),
   });
 }
