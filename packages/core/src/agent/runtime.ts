@@ -118,6 +118,10 @@ export class AgentRuntime {
       for (const call of calls) {
         const tool = this.tools.get(call.name);
         if (!tool) throw new Error(`Model requested an unknown tool '${call.name}'.`);
+        const decision = this.policy.evaluate(call.name, tool.risk);
+        if (!decision.allowed && !decision.requiresConfirmation) {
+          throw new Error("Tool '" + call.name + "' is not permitted: " + decision.reason);
+        }
         if (computerActions.has(call.name)) {
           if (!options.modelCapabilities?.includes("vision") || !options.modelCapabilities.includes("tool-calling")) {
             throw new Error("Computer control requires explicitly configured vision and tool-calling capabilities.");
@@ -133,7 +137,6 @@ export class AgentRuntime {
         if (call.name === "computer_capture_screen" && (!options.modelCapabilities?.includes("vision") || !options.modelCapabilities.includes("tool-calling"))) {
           throw new Error("Screen capture requires explicitly configured vision and tool-calling capabilities.");
         }
-        const decision = this.policy.evaluate(call.name, tool.risk);
         const argumentsForExecution = structuredClone(call.arguments);
         if (decision.requiresConfirmation) {
           if (!options.onToolApproval) throw new ToolApprovalRequiredError(call.name, decision.reason);
