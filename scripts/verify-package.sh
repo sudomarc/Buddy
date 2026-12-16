@@ -73,7 +73,7 @@ fi
 # touching the installed system.
 dpkg --dry-run --log=/dev/null -i "$DEB" >/dev/null
 if command -v apt-get >/dev/null; then
-  apt-get --simulate install -y "$(readlink -f "$DEB")" >/dev/null
+  apt-get --simulate install -y --allow-downgrades "$(readlink -f "$DEB")" >/dev/null
 fi
 
 BUILT_VERSION="$("$TMP/usr/bin/buddy" --version)"
