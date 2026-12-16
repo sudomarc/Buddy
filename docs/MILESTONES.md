@@ -39,12 +39,12 @@ Acceptance: user can configure a supported model, chat, inspect memory and manag
 
 Acceptance: in a controlled desktop session, Buddy can see the screen, operate the pointer/keyboard/windows and verify visible results. A mocked controller does not satisfy this milestone. The X11 host satisfies the input/window/capture transport checks, but the milestone remains in progress until screenshots reach a vision-capable model and the remaining platforms exist.
 
-## M3 — Autonomous desktop workflows (NOT STARTED)
-- [ ] Browser and scoped filesystem integrations.
-- [ ] Plan/act/observe/verify loop.
-- [ ] Recovery from interrupted actions and stale windows.
-- [ ] Sensitive/destructive action confirmation UX.
-- [ ] Local scheduler and restart recovery.
+## M3 — Autonomous desktop workflows (IN PROGRESS)
+- [x] Browser and scoped filesystem integrations (VERIFIED).
+- [x] Plan/act/observe/verify loop (VERIFIED).
+- [ ] Recovery from interrupted actions and stale windows (NOT STARTED).
+- [ ] Sensitive/destructive action confirmation UX (NOT STARTED).
+- [ ] Local scheduler and restart recovery (NOT STARTED).
 
 Acceptance: defined multi-step workflows complete with audit trail, cancellation and enforced permissions.
 
