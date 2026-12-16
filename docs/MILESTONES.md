@@ -34,8 +34,8 @@ Acceptance: user can configure a supported model, chat, inspect memory and manag
 - [x] Display/window bounds validation, cancellation and emergency stop on Linux X11 (VERIFIED).
 - [ ] OS permission/consent checks on platforms that expose them (NOT STARTED).
 - [x] Controlled native integration tests on Linux X11 (VERIFIED).
-- [x] Native macOS and Windows adapters (VERIFIED).
-- [ ] Wayland native computer adapter (VERIFIED).
+- [ ] Native macOS and Windows adapters (OUT OF SCOPE: Linux-only product).
+- [ ] Wayland native computer adapter (NOT VERIFIED; build only).
 
 Acceptance: in a controlled desktop session, Buddy can see the screen, operate the pointer/keyboard/windows and verify visible results. A mocked controller does not satisfy this milestone. The X11 host satisfies the input/window/capture transport checks, but the milestone remains in progress until screenshots reach a vision-capable model and the remaining platforms exist.
 
@@ -86,7 +86,7 @@ The checkboxes above describe verified product work. The linked issues carry the
 | M0 | [#19](https://github.com/sudomarc/Buddy/issues/19) | Native provider adapters and capability discovery |
 | M1 | [#4](https://github.com/sudomarc/Buddy/issues/4) | Usable desktop application |
 | M2 | [#5](https://github.com/sudomarc/Buddy/issues/5) | Vision transport and end-to-end native computer-use loop |
-| M2 | [#16](https://github.com/sudomarc/Buddy/issues/16) | Wayland, Windows and macOS computer adapters |
+| M2 | [#16](https://github.com/sudomarc/Buddy/issues/16) | Wayland/Windows/macOS adapters (closed: Linux-only scope) |
 | M3 | [#14](https://github.com/sudomarc/Buddy/issues/14) | Permission-scoped browser and filesystem tools |
 | M3 | [#15](https://github.com/sudomarc/Buddy/issues/15) | Autonomous planning, verification and recovery |
 | M4 | [#17](https://github.com/sudomarc/Buddy/issues/17) | Secure mobile companion |
