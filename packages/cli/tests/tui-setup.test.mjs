@@ -61,14 +61,14 @@ test("/setup declares capabilities for the exact model and persists them", async
   };
   const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
 
-  // Flow: declare capabilities y/y, consent y, mode enter (keep libre).
-  rawInput.emit("data", "y\ny\ny\ny\n\n");
+  // Flow: declare capabilities y/y, consent y, then keep the autonomous libre default.
+  rawInput.emit("data", "y\ny\ny\n\n");
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
   assert.deepEqual(config.providers.custom.modelCapabilities[MODEL], ["chat", "tool-calling", "vision"]);
   assert.equal(config.computer.consent.status, "granted");
-  assert.equal(config.computer.mode, "demande");
+  assert.equal(config.computer.mode, "libre");
   assert.match(output.value, /tool-calling.*vision/);
   assert.match(output.value, /Autorisation enregistrée/);
   await rm(configDir, { recursive: true, force: true });
