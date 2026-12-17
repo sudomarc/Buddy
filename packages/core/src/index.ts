@@ -1,4 +1,5 @@
 export * from "./agent/runtime.js";
+export * from "./agent/verification.js";
 export * from "./computer/index.js";
 export * from "./memory/index.js";
 export * from "./providers/openai-compatible.js";
