@@ -38,6 +38,7 @@ test('the interactive interface drives the pickers, key entry and a streaming tu
     version: 1,
     provider: 'custom',
     providers: { custom: { baseUrl: provider.baseUrl, label: 'Test provider' } },
+    computer: { mode: 'demande', consent: { status: 'denied', decidedAt: '2026-01-01T00:00:00.000Z', version: 1, scope: 'x11-local' } },
   }, null, 2)}\n`, 'utf8');
 
   const keys = [
