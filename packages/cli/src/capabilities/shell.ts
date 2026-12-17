@@ -25,9 +25,11 @@ export interface ShellRunResult {
 /**
  * Runs one shell command with a minimal environment.
  *
- * Only PATH is forwarded so provider keys, vault entries and unrelated
- * process secrets are not exposed to the child. Output is bounded; reaching
- * the limit kills the process instead of buffering arbitrary output.
+ * PATH is forwarded, and DISPLAY is forwarded when detected at startup so
+ * GUI applications launched from the shell (e.g. firefox) can connect to
+ * the X server. Provider keys, vault entries and unrelated process secrets
+ * are not exposed to the child. Output is bounded; reaching the limit
+ * kills the process instead of buffering arbitrary output.
  */
 export function runShellCommand(command: string, options: ShellRunOptions): Promise<ShellRunResult> {
   return new Promise((resolve, reject) => {
@@ -42,7 +44,12 @@ export function runShellCommand(command: string, options: ShellRunOptions): Prom
 
     const child = spawn("/bin/sh", ["-c", command], {
       cwd: options.cwd,
-      env: { PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin" },
+      env: {
+        PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+        // Forward DISPLAY so GUI applications launched from shell_run
+        // (e.g. firefox) can connect to the X server detected at startup.
+        ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),
+      },
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
@@ -130,4 +137,4 @@ export function runShellCommand(command: string, options: ShellRunOptions): Prom
 }
 
 /** Minimal environment allowlist used by shell_run. */
-export const SHELL_ENV_ALLOWLIST = Object.freeze(["PATH"]);
+export const SHELL_ENV_ALLOWLIST = Object.freeze(["PATH", "DISPLAY"]);
