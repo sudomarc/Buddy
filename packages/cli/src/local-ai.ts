@@ -489,9 +489,17 @@ async function testLocalModelCapabilities(): Promise<{ modelId: string; capabili
       signal: AbortSignal.timeout(60_000),
     });
     if (tool.ok) {
-      const toolPayload = await tool.json() as { choices?: Array<{ message?: { tool_calls?: unknown[] } }> };
-      if (Array.isArray(toolPayload.choices?.[0]?.message?.tool_calls) && toolPayload.choices[0].message.tool_calls.length > 0) {
-        capabilities.push("tool-calling");
+      const toolPayload = await tool.json() as {
+        choices?: Array<{
+          message?: {
+            tool_calls?: Array<{ function?: { name?: unknown; arguments?: unknown } }>;
+          };
+        }>;
+      };
+      const toolCall = toolPayload.choices?.[0]?.message?.tool_calls?.[0];
+      if (toolCall?.function?.name === "buddy_local_ai_probe" && typeof toolCall.function.arguments === "string") {
+        const argumentsValue: unknown = JSON.parse(toolCall.function.arguments);
+        if (isRecord(argumentsValue) && argumentsValue.ready === true) capabilities.push("tool-calling");
       }
     }
   } catch {
@@ -499,7 +507,7 @@ async function testLocalModelCapabilities(): Promise<{ modelId: string; capabili
   }
 
   try {
-    const tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=";
+    const testImage = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAIklEQVR4nGP4z8BAEiJR+X9SlY9aMGrBqAWjFoxaMCAWAABQpv4QX+h4RQAAAABJRU5ErkJggg==";
     const vision = await fetch(LOCAL_AI_BASE_URL + "/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -508,18 +516,19 @@ async function testLocalModelCapabilities(): Promise<{ modelId: string; capabili
         messages: [{
           role: "user",
           content: [
-            { type: "text", text: "Describe the image in a few words." },
-            { type: "image_url", image_url: { url: "data:image/png;base64," + tinyPng } },
+            { type: "text", text: "The image has a red half and a blue half. What color is on the LEFT side? Reply with only RED or BLUE." },
+            { type: "image_url", image_url: { url: "data:image/png;base64," + testImage } },
           ],
         }],
-        max_tokens: 32,
+        max_tokens: 16,
         temperature: 0,
       }),
       signal: AbortSignal.timeout(60_000),
     });
     if (vision.ok) {
       const visionPayload = await vision.json() as { choices?: Array<{ message?: { content?: unknown } }> };
-      if (typeof visionPayload.choices?.[0]?.message?.content === "string") capabilities.push("vision");
+      const answer = visionPayload.choices?.[0]?.message?.content;
+      if (typeof answer === "string" && /\bred\b/i.test(answer)) capabilities.push("vision");
     }
   } catch {
     // A failed optional probe is deliberately not advertised as a capability.
