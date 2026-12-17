@@ -23,6 +23,22 @@ export class X11CaptureError extends Error {
   override readonly name = "X11CaptureError";
 }
 
+/**
+ * Raised when an X11 server rejects the connection because of missing
+ * authorization (e.g. missing MIT-MAGIC-COOKIE). The library never runs
+ * `xhost` itself; the caller must ask the user before applying the
+ * suggested command.
+ */
+export class X11AuthorizationError extends Error {
+  override readonly name = "X11AuthorizationError";
+  constructor(
+    readonly display: string,
+    readonly suggestedCommand: string,
+  ) {
+    super(`X11 server rejected the connection for display ${display}. Try: ${suggestedCommand}`);
+  }
+}
+
 /** Raised when an action is attempted while the emergency-stop latch is active. */
 export class X11EmergencyStopError extends Error {
   override readonly name = "X11EmergencyStopError";

@@ -129,9 +129,14 @@ test('parsers reject malformed native output', () => {
 });
 
 test('controller creation fails clearly without a usable X11 environment', async () => {
+  const noDisplayRunner = new FakeRunner();
+  noDisplayRunner.on(
+    (command, args) => command === 'xdotool' && args[0] === 'getmouselocation',
+    () => { throw new Error('no display available'); },
+  );
   await assert.rejects(
     X11ComputerController.create({
-      runner: new FakeRunner(),
+      runner: noDisplayRunner,
       env: {},
       indicator: new HeadlessActivityIndicator(),
     }),
