@@ -164,7 +164,10 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
   const activeProvider = providerId ?? (await readConfig(process.env)).provider;
-  if (activeProvider === "buddy-local") await startLocalAiServer(process.env);
+  if (activeProvider === "buddy-local") {
+    writeErr("Starting the managed BUDDY Local AI server...");
+    await startLocalAiServer(process.env);
+  }
 }
 
 async function dispatchLocalAi(rest: readonly string[]): Promise<number> {

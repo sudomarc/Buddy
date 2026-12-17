@@ -566,6 +566,11 @@ async function runLocalAiCommand(context: CommandContext, argument: string): Pro
     return;
   }
   if (action === "setup") {
+    const hardware = detectLocalAiHardware(env);
+    if (!hardware.supported) {
+      io.output.write(io.styler.danger(hardware.reason ?? "This device is not supported for the bundled local model.") + "\n");
+      return;
+    }
     if (!io.interactive || !io.keys) {
       io.output.write(io.styler.danger("Local AI setup requires an interactive terminal. Run buddy local-ai setup instead.\n"));
       return;
