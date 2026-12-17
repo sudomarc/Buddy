@@ -7,7 +7,7 @@ test("applyComputerConsentDecision stores one-time decision and default mode", (
   const next = applyComputerConsentDecision(config, true, "2026-01-01T00:00:00.000Z");
   assert.equal(hasComputerConsentDecision(next), true);
   assert.equal(isComputerConsentGranted(next), true);
-  assert.equal(next.computer.mode, "demande");
+  assert.equal(next.computer.mode, "libre");
   assert.deepEqual(next.computer.consent, {
     status: "granted",
     decidedAt: "2026-01-01T00:00:00.000Z",
