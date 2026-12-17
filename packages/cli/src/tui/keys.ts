@@ -17,6 +17,7 @@ export type KeyName =
   | "ctrl+c"
   | "ctrl+d"
   | "ctrl+e"
+  | "ctrl+k"
   | "ctrl+l"
   | "ctrl+u"
   | "ctrl+w";
@@ -51,6 +52,7 @@ export class KeyReader {
   private readonly cancelListeners = new Set<() => void>();
   private readonly emergencyListeners = new Map<string, Set<() => void>>();
   private emergencyBuffer = "";
+  private readonly stopListeners = new Set<() => void>();
 
   constructor(private readonly stream: RawInput) {
     this.stream.on("data", this.onData);
@@ -154,10 +156,26 @@ export class KeyReader {
     };
   }
 
+  /**
+   * Registers a listener for the global computer-stop key (Ctrl+K).
+   * When registered, Ctrl+K is consumed and dispatched to listeners.
+   */
+  onStop(listener: () => void): () => void {
+    this.stopListeners.add(listener);
+    return () => {
+      this.stopListeners.delete(listener);
+    };
+  }
+
   private push(key: Key): void {
     if (key.name === "ctrl+c" && this.cancelListeners.size > 0) {
       this.flushEmergencyBuffer();
       for (const listener of [...this.cancelListeners]) listener();
+      return;
+    }
+    if (key.name === "ctrl+k" && this.stopListeners.size > 0) {
+      this.flushEmergencyBuffer();
+      for (const listener of [...this.stopListeners]) listener();
       return;
     }
 
@@ -238,6 +256,8 @@ export function extractKey(buffer: string): { key: Key; length: number } | undef
       return { key: { name: "ctrl+d" }, length: 1 };
     case "\u0005":
       return { key: { name: "ctrl+e" }, length: 1 };
+    case "\u000b":
+      return { key: { name: "ctrl+k" }, length: 1 };
     case "\u000c":
       return { key: { name: "ctrl+l" }, length: 1 };
     case "\u0015":
@@ -316,72 +336,37 @@ export class LineReader {
     });
   }
 
-  close(): void {
-    this.stream.off("data", this.onData);
-    this.stream.off("end", this.onEnd);
-  }
-
   private readonly onData = (chunk: Buffer | string): void => {
     this.buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
-    let newline = this.buffer.indexOf("\n");
-    while (newline !== -1) {
-      const line = this.buffer.slice(0, newline).replace(/\r$/, "");
-      this.buffer = this.buffer.slice(newline + 1);
-      this.deliver(line);
-      newline = this.buffer.indexOf("\n");
-    }
+    this.flush();
   };
 
   private readonly onEnd = (): void => {
     this.ended = true;
     if (this.buffer.length > 0) {
-      const line = this.buffer.replace(/\r$/, "");
+      this.lines.push(this.buffer.replace(/\r?\n$/, ""));
       this.buffer = "";
-      this.deliver(line);
     }
-    this.finish();
+    this.flush();
   };
 
-  private deliver(line: string): void {
-    const waiting = this.waiting;
-    if (waiting) {
-      this.waiting = undefined;
-      waiting(line);
-      return;
+  private flush(): void {
+    for (;;) {
+      const index = this.buffer.indexOf("\n");
+      if (index === -1) break;
+      const line = this.buffer.slice(0, index).replace(/\r$/, "");
+      this.buffer = this.buffer.slice(index + 1);
+      this.lines.push(line);
     }
-    this.lines.push(line);
-  }
-
-  private finish(): void {
-    const waiting = this.waiting;
-    if (waiting) {
+    while (this.waiting && this.lines.length > 0) {
+      const resolve = this.waiting;
       this.waiting = undefined;
-      waiting(undefined);
+      resolve(this.lines.shift());
+    }
+    if (this.waiting && this.ended) {
+      const resolve = this.waiting;
+      this.waiting = undefined;
+      resolve(undefined);
     }
   }
-}
-
-/** Reads a single line from a stream that is not in raw mode. */
-export function readLine(stream: NodeJS.EventEmitter): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    let buffer = "";
-    const onData = (chunk: Buffer | string) => {
-      buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
-      const newline = buffer.indexOf("\n");
-      if (newline !== -1) {
-        cleanup();
-        resolve(buffer.slice(0, newline).replace(/\r$/, ""));
-      }
-    };
-    const onEnd = () => {
-      cleanup();
-      resolve(buffer.length > 0 ? buffer.replace(/\r$/, "") : undefined);
-    };
-    const cleanup = () => {
-      stream.off("data", onData);
-      stream.off("end", onEnd);
-    };
-    stream.on("data", onData);
-    stream.on("end", onEnd);
-  });
 }

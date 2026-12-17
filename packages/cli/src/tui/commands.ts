@@ -66,6 +66,7 @@ export const COMMAND_HELP: Array<{ command: string; description: string }> = [
   { command: "/computer [mode]", description: "Show or set computer control mode: libre, demande, observation" },
   { command: "/stop", description: "Emergency stop: halt computer control and the running turn" },
   { command: "/resume", description: "Re-enable computer control after /stop" },
+  { command: "Ctrl+K", description: "Emergency stop shortcut (same as /stop)" },
   { command: "/help", description: "Show this list" },
   { command: "/quit", description: "Leave BUDDY" },
 ];
@@ -379,8 +380,10 @@ async function switchProvider(context: CommandContext, argument: string): Promis
 async function setComputerMode(context: CommandContext, argument: string): Promise<void> {
   const { io, state } = context;
   const current = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
+  const consent = state.config.computer?.consent?.status ?? "not asked";
   if (argument.length === 0) {
-    io.output.write(`${io.styler.accent(`Computer control mode: ${current}.`)} ${io.styler.muted("Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    io.output.write(`${io.styler.accent(`Computer control mode: ${current}.`)} ${io.styler.muted("Consent: " + consent + ". Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    io.output.write(`${io.styler.muted("Emergency stop: /stop or Ctrl+K.")}\n`);
     return;
   }
   if (!isComputerMode(argument)) {

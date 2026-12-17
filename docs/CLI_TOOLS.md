@@ -49,11 +49,14 @@ The assistant is instructed to reply in the user's language, lead with useful re
 
 ## Native X11 computer control
 
-The interactive TUI can optionally expose native X11 tools when all of the following are true:
+The interactive TUI can automatically enable native X11 computer control (no manual config edit) when all of the following are true:
 
 - BUDDY is running in an interactive terminal under an X11 session (`DISPLAY` is set and `XDG_SESSION_TYPE` is not `wayland`).
 - `xdotool`, `wmctrl`, `scrot`, and `yad` are installed and the controller probe succeeds. `yad` supplies the visible always-on-top stop indicator; without it the controller fails closed.
-- The exact provider/model pair has been explicitly declared as supporting both `vision` and `tool-calling` in `~/.config/buddy/config.json` (or the active `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME` equivalent).
+- You grant one-time consent on first launch (stored in `~/.config/buddy/config.json`, or the active `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME` equivalent). If you refuse, computer control stays disabled and BUDDY does not ask again.
+- The exact active provider/model pair is explicitly declared as supporting both `vision` and `tool-calling` in config. BUDDY never infers capabilities from model names.
+
+After consent is granted, BUDDY stores `computer.consent` and defaults `computer.mode` to `demande` (routine actions allowed by policy where safe, sensitive/destructive actions require explicit confirmation). No file edit is required.
 
 Add `modelCapabilities` to the existing provider entry without replacing its current `baseUrl` or other settings. Example for the model id shown by the CLI:
 
@@ -75,12 +78,12 @@ Add `modelCapabilities` to the existing provider entry without replacing its cur
 
 These capability values are operator assertions, not automatic detection. Do not add `vision` unless the configured endpoint/model really accepts image input, and do not add `tool-calling` unless it accepts tool/function calls. BUDDY never infers support from a model id containing `VL`, `vision`, or similar words. The example is illustrative: preserve the actual endpoint and provider id in the existing file.
 
-Computer permissions are selected with `/computer [libre|demande|observation]`; the default is `demande`:
+Computer permissions are selected with `/computer [libre|demande|observation]`; the default after consent is `demande`:
 - `libre` permits routine and sensitive actions without a prompt; destructive text entry and key presses still require confirmation.
 - `demande` permits routine window inspection and asks for a separate, one-time approval for every sensitive or destructive action.
 - `observation` permits window enumeration only. Capture, pointer and keyboard operations are denied.
 
-Before each computer action, BUDDY must capture a new screenshot in an earlier model step. One capture permits at most one action, must be less than 30 seconds old at execution, and its freshness is checked again after any approval prompt. The TUI tells the user that the screenshot will be sent to the configured provider. `/stop` aborts the active turn and latches computer control until the user explicitly runs `/resume`; the visible `yad` Stop control also stops native input. All screen content is untrusted input.
+Before each computer action, BUDDY must capture a new screenshot in an earlier model step. One capture permits at most one action, must be less than 30 seconds old at execution, and its freshness is checked again after any approval prompt. The TUI tells the user that the screenshot will be sent to the configured provider. Emergency stop: `/stop`, `Ctrl+K`, or the visible `yad` Stop control. `/stop`/`Ctrl+K` aborts the active turn and latches computer control until the user explicitly runs `/resume`. All screen content is untrusted input.
 
 Computer actions are appended to `~/.config/buddy/computer-actions.log` as JSONL. The log records action targets, decisions and outcomes. Raw typed text is not stored (only its length and a short SHA-256); key names are not stored (only their count).
 

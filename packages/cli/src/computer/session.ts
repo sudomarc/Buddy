@@ -23,10 +23,26 @@ export function createComputerSession(
     halt(reason: string): void {
       stop.trigger(reason);
       guarded.stop();
+      void log.record({
+        timestamp: new Date().toISOString(),
+        tool: "computer_control",
+        target: "session",
+        reason,
+        decision: "stopped",
+        outcome: "not-run",
+      }).catch(() => undefined);
       abortTurns(reason);
     },
     resume(): void {
       guarded.reset();
+      void log.record({
+        timestamp: new Date().toISOString(),
+        tool: "computer_control",
+        target: "session",
+        reason: "user resume",
+        decision: "approved",
+        outcome: "ok",
+      }).catch(() => undefined);
     },
     async audit(entry): Promise<void> {
       const record: ComputerActionRecord = {

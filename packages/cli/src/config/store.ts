@@ -18,6 +18,13 @@ export interface CustomProvider {
 }
 
 /** Non-secret settings. This file never contains a credential. */
+export interface ComputerConsent {
+  status: "granted" | "denied";
+  decidedAt: string;
+  version: 1;
+  scope: "x11-local";
+}
+
 export interface BuddyConfig {
   version: 1;
   /** Identifier of the active provider. */
@@ -26,8 +33,8 @@ export interface BuddyConfig {
   model?: string;
   /** User-defined or overridden provider endpoints, keyed by provider id. */
   providers?: Record<string, CustomProvider>;
-  /** Permission mode for native desktop control. Absent means "demande". */
-  computer?: { mode: ComputerMode };
+  /** Native desktop control settings. Absent means no explicit consent/mode yet. */
+  computer?: { mode: ComputerMode; consent?: ComputerConsent };
 }
 
 /** One saved provider credential. */
@@ -192,7 +199,26 @@ function validateConfig(value: unknown, path: string): BuddyConfig {
     if (!isRecord(value.computer) || !isComputerMode(value.computer.mode)) {
       throw new ConfigError(`'${path}' has an invalid 'computer.mode' value; use libre, demande or observation.`);
     }
-    config.computer = { mode: value.computer.mode };
+    const computer: { mode: ComputerMode; consent?: { status: "granted" | "denied"; decidedAt: string; version: 1; scope: "x11-local" } } = {
+      mode: value.computer.mode,
+    };
+    if (value.computer.consent !== undefined) {
+      const consent = value.computer.consent;
+      if (!isRecord(consent)
+        || (consent.status !== "granted" && consent.status !== "denied")
+        || typeof consent.decidedAt !== "string" || consent.decidedAt.trim().length === 0
+        || consent.version !== 1
+        || consent.scope !== "x11-local") {
+        throw new ConfigError(`'${path}' has an invalid 'computer.consent' value.`);
+      }
+      computer.consent = {
+        status: consent.status,
+        decidedAt: consent.decidedAt,
+        version: 1,
+        scope: "x11-local",
+      };
+    }
+    config.computer = computer;
   }
   return config;
 }
