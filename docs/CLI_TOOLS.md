@@ -100,10 +100,12 @@ Add `modelCapabilities` to the existing provider entry without replacing its cur
 
 These capability values are operator assertions, not automatic detection. Do not add `vision` unless the configured endpoint/model really accepts image input, and do not add `tool-calling` unless it accepts tool/function calls. BUDDY never infers support from a model id containing `VL`, `vision`, or similar words. The example is illustrative: preserve the actual endpoint and provider id in the existing file.
 
-Computer permissions are selected with `/computer [libre|demande|observation]`; the default after consent is `demande`:
-- `libre` permits routine and sensitive actions without a prompt; destructive text entry and key presses still require confirmation.
+Computer permissions are selected with `/computer [libre|demande|observation]`; the default after consent is `libre`:
+- `libre` allows all local computer actions—including capture, pointer, mouse, text entry and key presses—without per-action confirmation.
 - `demande` permits routine window inspection and asks for a separate, one-time approval for every sensitive or destructive action.
 - `observation` permits window enumeration only. Capture, pointer and keyboard operations are denied.
+
+Known provider/model limitations override manual declarations. For example, NVIDIA Nemotron 3.5 Lightning is text-only and cannot be declared vision-capable; use `nvidia/nemotron-3.5-super-vl-120b-a12b` for visual computer control.
 
 Before each computer action, BUDDY must capture a new screenshot in an earlier model step. One capture permits at most one action, must be less than 30 seconds old at execution, and its freshness is checked again after any approval prompt. The TUI tells the user that the screenshot will be sent to the configured provider. Emergency stop: `/stop`, `Ctrl+K`, or the visible `yad` Stop control. `/stop`/`Ctrl+K` aborts the active turn and latches computer control until the user explicitly runs `/resume`. All screen content is untrusted input.
 
