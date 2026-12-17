@@ -143,7 +143,7 @@ test("/setup never accepts vision for text-only Nemotron Lightning and removes s
   const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
 
   // Only the final mode prompt is answered (blank keeps libre). No vision prompt is offered.
-  rawInput.emit("data", "\\n");
+  rawInput.emit("data", "\n");
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
