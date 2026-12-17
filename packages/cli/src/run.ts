@@ -1,5 +1,6 @@
 import {
   AgentRuntime,
+  formatVerificationReport,
   type ChatMessage,
   type MessageContentPart,
   createRecoveryManager,
@@ -82,11 +83,16 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
       model,
       content: result.message.content,
       steps: result.steps,
+      verification: result.verification,
     }, null, 2));
-    return 0;
+    return result.verification.status === "failed" ? 1 : 0;
   }
 
   const resultContent = typeof result.message.content === "string" ? result.message.content : JSON.stringify(result.message.content);
   writeOut(resultContent);
-  return 0;
+  // The model's own words are never the verdict: always append the
+  // evidence-based verification report, and fail the process when a tool
+  // outcome failed so scripts and CI cannot read this run as a success.
+  writeOut(formatVerificationReport(result.verification));
+  return result.verification.status === "failed" ? 1 : 0;
 }
