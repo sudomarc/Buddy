@@ -27,7 +27,7 @@ test("local AI selects a pinned official CPU llama.cpp runtime with a SHA-256 di
     },
   ]);
   assert.equal(release.version, "b1234");
-  assert.equal(release.asset.sha256, "a".repeat(64));
+  assert.equal(release.asset.digest, "a".repeat(64));
   assert.throws(() => parseLlamaCpuRelease([{
     tag_name: "b1234",
     assets: [{
