@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.2 — 2026-12-17
+
+- **Release republish:** version bump to republish the auto X11 computer-control consent rollout under a clean unused tag (`v0.7.2`).
+
 ## 0.7.1 — 2026-12-17
 
 - **Auto computer control (X11, opt-in consent):** the interactive TUI detects a local X11 host and, on first launch only, asks for explicit consent before enabling native computer control. The decision is stored in config (`computer.consent`) and is not asked again.
