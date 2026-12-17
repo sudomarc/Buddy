@@ -19,7 +19,7 @@ const provider = {
 };
 
 test("model support requires explicit vision + tool-calling", () => {
-  assert.deepEqual(getComputerModelSupport(provider, "gpt-4o"), { ok: true, missing: [], declared: ["chat", "tool-calling", "vision"] });
+  assert.deepEqual(getComputerModelSupport(provider, "gpt-4o"), { ok: true, missing: [], declared: ["chat", "tool-calling", "vision"], unsupported: [] });
   assert.equal(getComputerModelSupport(provider, "text-only").ok, false);
   assert.deepEqual(getComputerModelSupport(provider, "text-only").missing, ["vision", "tool-calling"]);
   assert.deepEqual(getComputerModelSupport(provider, "tools-only").missing, ["vision"]);
@@ -28,7 +28,29 @@ test("model support requires explicit vision + tool-calling", () => {
 test("missing declaration means unsupported (no inference)", () => {
   assert.equal(getComputerModelSupport(provider, "unknown-model").ok, false);
   assert.deepEqual(getComputerModelSupport(provider, "unknown-model").missing, ["vision", "tool-calling"]);
+  assert.deepEqual(getComputerModelSupport(provider, "unknown-model").unsupported, []);
   assert.equal(getComputerModelSupport(undefined, "gpt-4o").ok, false);
+  assert.deepEqual(getComputerModelSupport(undefined, "gpt-4o").unsupported, []);
+});
+
+test("known text-only Nemotron Lightning cannot be declared vision-capable", () => {
+  const lightningProvider = {
+    ...provider,
+    modelCapabilities: {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": ["chat", "tool-calling", "vision"],
+    },
+  };
+  const support = getComputerModelSupport(lightningProvider, "nvidia/nemotron-3.5-lightning-30b-a3b");
+  assert.equal(support.ok, false);
+  assert.deepEqual(support.missing, ["vision"]);
+  assert.deepEqual(support.unsupported, ["vision"]);
+  assert.match(support.limitation, /text-only/i);
+  const message = formatComputerModelSupportIssue(
+    "custom",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    support.missing,
+  );
+  assert.match(message, /nemotron-3.5-super-vl-120b-a12b/i);
 });
 
 test("support issue message is explicit and actionable", () => {
