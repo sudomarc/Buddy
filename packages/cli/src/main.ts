@@ -24,6 +24,7 @@ import { runAuthList, runAuthLogin, runAuthLogout } from "./auth.js";
 import { listProviders } from "./config/active.js";
 import { readConfig } from "./config/store.js";
 import { validateEnvName } from "./runtime.js";
+import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
 import { runTui } from "./tui/app.js";
 import { CLI_VERSION } from "./version.js";
@@ -211,6 +212,10 @@ async function main(): Promise<number> {
   });
 
   try {
+    // Auto-detect X11 DISPLAY when not exported, so every sub-process
+    // (including shell_run) inherits it without the user exporting DISPLAY.
+    await resolveDisplayForCli({ env: process.env });
+
     return await dispatch(process.argv.slice(2), controller.signal);
   } catch (error) {
     if (error instanceof UsageError) {
