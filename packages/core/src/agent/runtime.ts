@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { ChatMessage, ChatProvider, ModelCapability, ProviderRequest } from "../providers/types.js";
 import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
+import { ToolArgumentValidationError } from "../tools/schema.js";
 import type { ToolContext } from "../tools/types.js";
 import { RecoveryManager, createRecoveryManager } from "./recovery/index.js";
 import type { ConfirmationUI, ConfirmationContext, ConfirmationRiskLevel } from "./confirmation/index.js";
@@ -311,6 +312,9 @@ export class AgentRuntime {
               error: error instanceof Error ? error.message : String(error),
             });
             if (options.signal?.aborted) throw error;
+            // Invalid model-generated arguments are a validation failure,
+            // not a tool outcome: fail closed instead of feeding them back.
+            if (error instanceof ToolArgumentValidationError) throw error;
             // A tool failure is evidence, not a silent abort: record it,
             // tell the model exactly what failed, and let the run finish
             // with a failed verification report instead of a false success.
