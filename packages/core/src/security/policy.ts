@@ -44,8 +44,10 @@ export class PermissionPolicy {
     if (permission.mode === "ask") {
       return { allowed: false, requiresConfirmation: true, reason: "This tool requires user confirmation." };
     }
-    if (risk === "destructive" || risk === "financial") {
-      return { allowed: false, requiresConfirmation: true, reason: `Risk level '${risk}' always requires explicit confirmation.` };
+    // Financial operations remain confirmation-gated. Other risks are governed by
+    // the explicit per-tool maxAutoApprovedRisk grant.
+    if (risk === "financial") {
+      return { allowed: false, requiresConfirmation: true, reason: "Financial actions always require explicit confirmation." };
     }
     const maxRisk = permission.maxAutoApprovedRisk ?? "routine";
     if (riskOrder[risk] > riskOrder[maxRisk]) {
