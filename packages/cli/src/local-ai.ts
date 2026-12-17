@@ -360,6 +360,8 @@ export async function startLocalAiServer(env: NodeJS.ProcessEnv = process.env): 
       "--port", String(LOCAL_AI_PORT),
       "--ctx-size", "2048",
       "--n-gpu-layers", "0",
+      "--no-mmproj-offload",
+      "--jinja",
       "--threads", String(threadCount),
     ], {
       detached: true,

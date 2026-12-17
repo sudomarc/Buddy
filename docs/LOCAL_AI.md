@@ -23,7 +23,7 @@ By default, files are stored under ~/.local/share/buddy/local-ai/. XDG_DATA_HOME
 
 ## Runtime boundary
 
-The server runs with CPU offload disabled, a bounded context size and a maximum of four CPU threads. It binds only to 127.0.0.1:9931; it is not exposed to the LAN. BUDDY records a PID file and checks /proc/<pid>/cmdline before stopping a process. It will not terminate an unrelated service already listening on the selected port.
+The server runs with CPU offload disabled, Jinja chat templates enabled for tool-call parsing, a bounded context size and a maximum of four CPU threads. It binds only to 127.0.0.1:9931; it is not exposed to the LAN. BUDDY records a PID file and checks /proc/<pid>/cmdline before stopping a process. It will not terminate an unrelated service already listening on the selected port.
 
 The installer tests the resulting OpenAI-compatible server. Chat must work or setup fails. Tool-calling and vision are probed independently and are recorded only when the corresponding request succeeds. A model name or repository description is never treated as proof of capability. In particular, a model that passes chat but fails either optional probe can still be used for chat, but it is not enabled for full computer control.
 
