@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.3 — 2026-12-17
+
+- **Release republish:** version bump to publish under a clean unused tag (`v0.7.3`) after `v0.7.2` was already taken on origin.
+
 ## 0.7.2 — 2026-12-17
 
 - **Release republish:** version bump to republish the auto X11 computer-control consent rollout under a clean unused tag (`v0.7.2`).
