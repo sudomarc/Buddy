@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'main.js');
 
@@ -185,4 +186,18 @@ test('run surfaces provider failures without a stack trace by default', async ()
   } finally {
     await provider.close();
   }
+});
+
+test('local-ai help and status do not require a model download', async () => {
+  const help = await runCli(['local-ai', '--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /buddy local-ai setup/);
+  assert.match(help.stdout, /SHA-256 verified/);
+
+  const status = await runCli(['local-ai', 'status'], {
+    BUDDY_DATA_DIR: join(tmpdir(), 'buddy-local-ai-status-test'),
+  });
+  assert.equal(status.code, 0, status.stderr);
+  assert.match(status.stdout, /Supported:/);
+  assert.match(status.stdout, /Installed: false/);
 });

@@ -106,6 +106,7 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       const apiKeyEnv = optionalValue(args, "api-key-env");
       if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
       const provider = optionalValue(args, "provider");
+      await ensureLocalAiProvider(provider);
       return runModels({
         ...(baseUrl === undefined ? {} : { baseUrl }),
         ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
@@ -135,6 +136,7 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       const baseUrl = optionalValue(args, "base-url");
       const model = optionalValue(args, "model");
       const provider = optionalValue(args, "provider");
+      await ensureLocalAiProvider(provider);
       const apiKeyEnv = optionalValue(args, "api-key-env");
       if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
       const rawMaxSteps = optionalValue(args, "max-steps");
@@ -158,6 +160,12 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
   }
 }
 
+
+
+async function ensureLocalAiProvider(providerId?: string): Promise<void> {
+  const activeProvider = providerId ?? (await readConfig(process.env)).provider;
+  if (activeProvider === "buddy-local") await startLocalAiServer(process.env);
+}
 
 async function dispatchLocalAi(rest: readonly string[]): Promise<number> {
   const action = rest[0] ?? "status";
