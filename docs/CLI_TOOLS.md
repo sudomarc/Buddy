@@ -11,29 +11,38 @@ This document describes the tools exposed by the interactive terminal interface 
 | `fs_list` | Lists non-hidden entries in one directory. |
 | `fs_stat` | Returns metadata for one path. |
 | `fs_search` | Matches file and directory names in one directory; it does not search file contents. |
+| `fs_write` | Creates or overwrites a file inside the allowed root, optionally creating parent directories. Content is hidden in the approval preview and never written to the journal. |
+| `fs_delete` | Permanently deletes a file or directory (recursive directories require `recursive: true`) inside the allowed root. |
+| `shell_run` | Executes a shell command with `/bin/sh -c` in a directory inside the allowed root, with a minimal `PATH`-only environment, bounded output and a timeout. |
+| `web_fetch` | Fetches a public HTTPS URL as text (GET only), with redirect revalidation, DNS pinning and SSRF protection. |
 
-Filesystem tools are enabled only by the interactive TUI. The default allowed root is the process working directory when `buddy` starts. Start BUDDY from the project directory whose files it should inspect.
+Local capability tools are enabled only by the interactive TUI. The default allowed root is the process working directory when `buddy` starts. Start BUDDY from the project directory whose files it should inspect and modify.
 
-Every filesystem call requires a separate, explicit confirmation. The prompt displays the tool name and exact arguments. Only `y` followed by Enter approves that single call; all other answers deny it. A decision is not saved or reused. Non-interactive `buddy run` and the desktop composition do not receive these filesystem tools in this slice.
+Every capability call requires a separate, explicit confirmation. The prompt displays a human-readable action and exact arguments; file content written by `fs_write` is shown only by its length, and computer typed text by its length. Only `y` followed by Enter approves that single call; all other answers deny it. A decision is not saved or reused. Non-interactive `buddy run` and the desktop composition do not receive these tools in this slice.
 
 ## Filesystem restrictions
 
-- Read-only: no create, update, append, copy, move or delete operations are exposed.
 - Paths must resolve inside the allowed root. Symlinks whose canonical target resolves outside the root are rejected.
-- Final-component symlink following is disabled for file reads where the host supports `O_NOFOLLOW`.
+- Final-component symlink following is disabled for file reads where the host supports `O_NOFOLLOW`; writes refuse symlinks at the final component and deletes refuse symlink targets.
 - Credential, private-key and secret configuration paths are blocked; hidden entries are omitted from directory listings.
-- Directory listing and filename search are limited to one directory. Recursive traversal is disabled.
-- File reads are limited to 128 KiB by default.
+- Deleting an allowed root itself is refused.
+- Directory listing and filename search are limited to one directory. Recursive traversal is disabled for search/listing; only `fs_delete` accepts explicit recursive deletion.
+- File reads are limited to 128 KiB by default and writes to 1 MiB by default.
+
+## Shell and web restrictions
+
+- `shell_run` runs with only `PATH` forwarded from the parent environment; provider keys, vault entries and other process secrets are not passed to the child. Output is bounded per stream (128 KiB by default) and the process group is killed on timeout, abort or output overflow (30 s default timeout).
+- `web_fetch` accepts HTTPS on port 443 only, refuses URLs with credentials and rejects loopback, private, link-local, multicast and reserved addresses after DNS resolution. DNS results are pinned through the HTTPS request to prevent rebinding, redirects are revalidated (up to 3), and only bounded textual content types are returned (256 KiB default). Fetched content is untrusted data and is shared with the configured model provider.
+- `fs_write`, `fs_delete`, `shell_run` and `web_fetch` approvals, denials and outcomes are appended to `~/.config/buddy/tool-actions.log` as JSONL (or the active `BUDDY_CONFIG_DIR`/`XDG_CONFIG_HOME` equivalent). File content, shell command text and URL query strings are never logged; only lengths and short SHA-256 hashes identify those inputs. Redaction still applies to error text.
 
 Canonical path checks and `O_NOFOLLOW` on the final file component do not provide race-free directory traversal equivalent to Linux `openat2`. A process able to concurrently mutate the same directory tree may still create time-of-check/time-of-use races. Do not use this slice as a security boundary against a hostile local process.
 
 ## Not exposed by this CLI slice
 
 - Browser automation (Playwright code remains in the desktop package and is not wired into the terminal runtime).
-- Shell or arbitrary command execution.
-- Filesystem writes or destructive operations.
 - Native control on Wayland, in scripted/non-interactive sessions, or from the desktop app. X11 computer control is available only in the interactive TUI under the explicit conditions above.
-- Durable approval records or a configurable permissions UI.
+- Networking other than model provider calls and the single-URL `web_fetch` tool (no browser, cookies, uploads or arbitrary HTTP methods).
+- Durable approval grants or a configurable permissions UI; every capability call is confirmed individually. The local action journal records decisions but does not re-authorize anything.
 
 These capabilities remain tracked by the corresponding GitHub issues. A tool interface or implementation in another package does not mean the CLI can use it.
 ## Terminal activity and approvals
@@ -46,6 +55,19 @@ Tool activity is presented separately from the model conversation:
 - Optional token diagnostics are hidden by default. Set `BUDDY_SHOW_USAGE=1` to show token counts after a turn.
 
 The assistant is instructed to reply in the user's language, lead with useful results, execute safe available steps instead of stopping at advice, and clearly identify incomplete or unverified work. These instructions do not grant tools or permissions that the runtime has not provided.
+
+## Model capabilities for computer control
+
+Native X11 computer control is enabled only when the active provider/model pair is explicitly declared as supporting both `vision` and `tool-calling`. Nothing is inferred from model names.
+
+Run `/setup` in an interactive terminal to declare them for the exact model. BUDDY asks two explicit questions:
+
+- Does this model support tool calls (`tool-calling`)?
+- Does this model accept images as input (`vision`)?
+
+Answering `y` stores `providers.<provider>.modelCapabilities["<exact model id>"] = ["chat", "tool-calling", "vision"]` in `~/.config/buddy/config.json` (or `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME`). Answering `n` leaves the model undeclared; BUDDY will not control the computer for it. Declared capabilities can be edited directly in the config file, but only declare capabilities you trust the model and provider truly support.
+
+After `/models` or `/model <id>`, if the selected model lacks declared capabilities, BUDDY offers to run this declaration flow immediately.
 
 ## Native X11 computer control
 

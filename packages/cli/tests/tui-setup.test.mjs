@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdtemp, rm, writeFile, chmod } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { KeyReader } from "../dist/tui/keys.js";
+import { handleCommand } from "../dist/tui/commands.js";
+import { readConfig, writeConfig } from "../dist/config/store.js";
+
+const MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+
+function makeIo(input, output) {
+  const keys = new KeyReader(input);
+  return {
+    input,
+    output: { write: (value) => { output.value += value; }, columns: 80 },
+    styler: { accent: (v) => String(v), mineral: (v) => String(v), muted: (v) => String(v), danger: (v) => String(v), forest: (v) => String(v) },
+    interactive: true,
+    keys,
+    get lines() { return { readLine: async () => "" }; },
+  };
+}
+
+async function makeFakeX11Env() {
+  const bin = await mkdtemp(join(tmpdir(), "buddy-x11-bin-"));
+  for (const name of ["xdotool", "wmctrl", "scrot", "yad"]) {
+    await writeFile(join(bin, name), "#!/bin/sh\n");
+    await chmod(join(bin, name), 0o755);
+  }
+  const configDir = await mkdtemp(join(tmpdir(), "buddy-config-"));
+  return {
+    env: {
+      ...process.env,
+      BUDDY_CONFIG_DIR: configDir,
+      DISPLAY: ":99",
+      PATH: bin + ":" + process.env.PATH,
+    },
+    configDir,
+    bin,
+  };
+}
+
+test("/setup declares capabilities for the exact model and persists them", async () => {
+  const { env, configDir } = await makeFakeX11Env();
+  const output = { value: "" };
+  const rawInput = new EventEmitter();
+  const io = makeIo(rawInput, output);
+  const state = {
+    config: {
+      version: 1,
+      provider: "custom",
+      model: MODEL,
+      providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
+    },
+    auth: { version: 1, accounts: {} },
+    providerId: "custom",
+    model: MODEL,
+    messages: [],
+    editor: { buffer: "", cursor: 0 },
+  };
+  const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
+
+  // Flow: declare capabilities y/y, consent y, mode enter (keep libre).
+  rawInput.emit("data", "y\ny\ny\ny\n\n");
+  await handleCommand("/setup", context);
+
+  const config = await readConfig(env);
+  assert.deepEqual(config.providers.custom.modelCapabilities[MODEL], ["chat", "tool-calling", "vision"]);
+  assert.equal(config.computer.consent.status, "granted");
+  assert.equal(config.computer.mode, "demande");
+  assert.match(output.value, /tool-calling.*vision/);
+  assert.match(output.value, /Autorisation enregistrée/);
+  await rm(configDir, { recursive: true, force: true });
+  io.keys.close();
+});
+
+test("/setup records a denied consent without capabilities changes", async () => {
+  const { env, configDir } = await makeFakeX11Env();
+  const output = { value: "" };
+  const rawInput = new EventEmitter();
+  const io = makeIo(rawInput, output);
+  const state = {
+    config: {
+      version: 1,
+      provider: "custom",
+      model: MODEL,
+      providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
+    },
+    auth: { version: 1, accounts: {} },
+    providerId: "custom",
+    model: MODEL,
+    messages: [],
+    editor: { buffer: "", cursor: 0 },
+  };
+  const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
+
+  // decline capabilities, decline consent
+  rawInput.emit("data", "n\nn\n");
+  await handleCommand("/setup", context);
+
+  const config = await readConfig(env);
+  assert.equal(config.providers.custom.modelCapabilities, undefined);
+  assert.equal(config.computer.consent.status, "denied");
+  assert.match(output.value, /Contrôle de l'ordinateur désactivé/);
+  await rm(configDir, { recursive: true, force: true });
+  io.keys.close();
+});
+
+test("/setup on non-interactive io does not prompt", async () => {
+  const { env, configDir } = await makeFakeX11Env();
+  const output = { value: "" };
+  const io = {
+    input: new EventEmitter(),
+    output: { write: (value) => { output.value += value; }, columns: 80 },
+    styler: { accent: (v) => String(v), mineral: (v) => String(v), muted: (v) => String(v), danger: (v) => String(v), forest: (v) => String(v) },
+    interactive: false,
+    get lines() { return { readLine: async () => "" }; },
+  };
+  const state = {
+    config: { version: 1, provider: "custom", model: MODEL, providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } } },
+    auth: { version: 1, accounts: {} },
+    providerId: "custom",
+    model: MODEL,
+    messages: [],
+    editor: { buffer: "", cursor: 0 },
+  };
+  const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
+  await handleCommand("/setup", context);
+  const config = await readConfig(env);
+  assert.equal(config.providers, undefined);
+  await rm(configDir, { recursive: true, force: true });
+});

@@ -3,6 +3,20 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## Unreleased — 2026-12-17
+
+- **Interactive setup (`/setup`):** declares model capabilities (`vision`, `tool-calling`) for the exact provider/model pair, records computer consent and mode, and shows X11 readiness. After `/models` or `/model`, BUDDY prompts to declare missing capabilities instead of showing a raw JSON snippet.
+- **Recoverable screenshot guard:** a computer action attempted before a fresh capture is reported as a recoverable tool error instead of aborting the turn; the model can capture and retry. No action is ever executed without a fresh observation.
+- **Local capability tools in the interactive CLI:** adds confirmed `fs_write`, `fs_delete`, `shell_run` and `web_fetch` tools alongside the existing read-only filesystem and X11 computer tools.
+- **Safety boundaries:** filesystem mutations are confined to the allowed project root with symlink/secret-path guards; `shell_run` uses a minimal `PATH`-only environment, bounded output, timeout and process-group kill; `web_fetch` is GET/HTTPS-only on port 443 with DNS-pinned SSRF checks and redirect revalidation.
+- **Permissions and journal:** every capability call requires a separate one-time confirmation. Approvals, denials and outcomes are appended to `~/.config/buddy/tool-actions.log` without file content, shell command text or URL query strings.
+
+## 0.7.3 — 2026-12-17
+
+- **Local capability tools in the interactive CLI:** adds confirmed `fs_write`, `fs_delete`, `shell_run` and `web_fetch` tools alongside the existing read-only filesystem and X11 computer tools.
+- **Safety boundaries:** filesystem mutations are confined to the allowed project root with symlink/secret-path guards; `shell_run` uses a minimal `PATH`-only environment, bounded output, timeout and process-group kill; `web_fetch` is GET/HTTPS-only on port 443 with DNS-pinned SSRF checks and redirect revalidation.
+- **Permissions and journal:** every capability call requires a separate one-time confirmation. Approvals, denials and outcomes are appended to `~/.config/buddy/tool-actions.log` without file content, shell command text or URL query strings.
+
 ## 0.7.3 — 2026-12-17
 
 - **Release republish:** version bump to publish under a clean unused tag (`v0.7.3`) after `v0.7.2` was already taken on origin.

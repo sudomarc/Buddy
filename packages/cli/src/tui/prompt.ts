@@ -117,9 +117,13 @@ export async function promptToolApproval(
   const redactedLength = typeof rawText === "string"
     ? /^\[redacted (\d+) characters\]$/.exec(rawText)?.[1] ?? String(rawText.length)
     : "unknown";
+  const rawContent = arguments_.content;
+  const hiddenContent = toolName === "fs_write" && typeof rawContent === "string";
   const approvalArguments = toolName === "computer_type_text"
     ? { ...arguments_, text: "[hidden: " + redactedLength + " characters]" }
-    : arguments_;
+    : hiddenContent
+      ? { ...arguments_, content: "[hidden: " + rawContent.length + " characters]" }
+      : arguments_;
   const hiddenComputerText = toolName === "computer_type_text";
   const details = describeToolArguments(approvalArguments);
   const preview = details.length > 0 ? details : ["(no additional arguments)"];
@@ -133,11 +137,19 @@ export async function promptToolApproval(
     ? "This captures your desktop and sends the image to the configured model provider.\n"
     : toolName.startsWith("computer_")
       ? "This performs a real action on your desktop. Approve only if the target and effect are correct.\n"
-      : "";
+      : toolName === "shell_run"
+        ? "This executes an arbitrary shell command on this machine and may modify files, run code or reach the network.\n"
+        : toolName === "web_fetch"
+          ? "This fetches an external URL and sends its content to the configured model provider as untrusted data.\n"
+          : toolName === "fs_delete"
+            ? "This permanently deletes the path inside the allowed project directory.\n"
+            : toolName === "fs_write"
+              ? "This creates or overwrites a file inside the allowed project directory.\n"
+              : "";
   const hiddenValues = details.some((line) => line.endsWith(": [hidden]"));
   options.output.write(
     options.styler.danger("Permission required") + " · " + describeToolAction(toolName, approvalArguments) + "\n"
-    + options.styler.muted(disclosure + (hiddenComputerText ? "Typed text is hidden; only its length is shown.\n" : "") + "This approval applies to this exact call only. Review the arguments below.\n")
+    + options.styler.muted(disclosure + (hiddenComputerText ? "Typed text is hidden; only its length is shown.\n" : "") + (hiddenContent ? "File content is hidden; only its length is shown.\n" : "") + "This approval applies to this exact call only. Review the arguments below.\n")
     + preview.map((line) => "  " + line).join("\n") + "\n"
     + (hiddenValues ? options.styler.muted("Credential-like values are hidden from this preview.\n") : ""),
   );

@@ -174,7 +174,16 @@ export class AgentRuntime {
             }
             if (latestCaptureStep === undefined || latestCaptureStep >= step || latestCaptureAt === undefined
               || Date.now() - latestCaptureAt > 30_000 || Date.now() < latestCaptureAt) {
-              throw new Error("Computer action denied: capture a fresh screenshot in a previous model step first.");
+              // Recoverable: tell the model to capture a fresh screenshot first
+              // instead of aborting the whole turn. The action is never executed
+              // without a fresh observation.
+              const blockedResult = JSON.stringify({
+                error: "Computer action denied: capture a fresh screenshot in a previous model step first.",
+                action: call.name,
+              });
+              messages.push({ role: "tool", toolCallId: call.id, content: blockedResult });
+              emit?.({ type: "tool-result", name: call.name, content: blockedResult });
+              continue;
             }
             // Consume this observation for this action, but retain its timestamp locally
             // so that waiting for approval cannot extend the screenshot freshness window.

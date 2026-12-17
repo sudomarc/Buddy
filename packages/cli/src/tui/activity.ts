@@ -36,6 +36,20 @@ export function describeToolAction(name: string, args: JsonRecord): string {
       return "Search names" + (query === undefined ? "" : " for " + displayValue(query))
         + (path === undefined ? "" : " in " + displayValue(path));
     }
+    case "fs_write":
+      return "Write file" + (path === undefined ? "" : " · " + displayValue(path));
+    case "fs_delete":
+      return "Delete" + (args.recursive === true ? " folder recursively" : " path") + (path === undefined ? "" : " · " + displayValue(path));
+    case "shell_run": {
+      const command = stringValue(args, "command");
+      const cwd = stringValue(args, "cwd");
+      return "Run shell command" + (command === undefined ? "" : " · " + displayValue(command))
+        + (cwd === undefined ? "" : " in " + displayValue(cwd));
+    }
+    case "web_fetch": {
+      const url = stringValue(args, "url");
+      return "Fetch URL" + (url === undefined ? "" : " · " + displayValue(url));
+    }
     case "computer_capture_screen":
       return "Capture the desktop screen";
     case "computer_move_pointer":
@@ -128,6 +142,32 @@ export function summarizeToolResult(name: string, content: string): string[] {
     }
     if (results.length > 8) lines.push("and " + (results.length - 8) + " more matches");
     return lines;
+  }
+  if (name === "fs_write") {
+    const path = typeof value.path === "string" ? value.path : "the requested file";
+    const bytes = typeof value.bytesWritten === "number" ? " · " + formatBytes(value.bytesWritten) : "";
+    return ["File written · " + displayValue(path) + bytes];
+  }
+  if (name === "fs_delete") {
+    const path = typeof value.path === "string" ? value.path : "the requested path";
+    return ["Deleted · " + displayValue(path)];
+  }
+  if (name === "shell_run") {
+    const exitCode = typeof value.exitCode === "number" ? value.exitCode : value.signal !== null ? "signal " + String(value.signal) : "unknown";
+    const lines = ["Shell command finished · exit " + exitCode + (value.timedOut === true ? " · timed out" : "") + (value.truncated === true ? " · output truncated" : "")];
+    const firstOutput = typeof value.stdout === "string" && value.stdout.trim() ? value.stdout.trim() : typeof value.stderr === "string" ? value.stderr.trim() : "";
+    if (firstOutput) {
+      const cleaned = firstOutput.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u001f\u007f]/g, " ");
+      lines.push(cleaned.length > 180 ? cleaned.slice(0, 179) + "…" : cleaned);
+    }
+    return lines;
+  }
+  if (name === "web_fetch") {
+    const url = typeof value.url === "string" ? value.url : "the requested URL";
+    const status = typeof value.status === "number" ? " · HTTP " + value.status : "";
+    const bytes = typeof value.bytes === "number" ? " · " + formatBytes(value.bytes) : "";
+    const truncated = value.truncated === true ? " · truncated" : "";
+    return ["Fetched URL · " + displayValue(url) + status + bytes + truncated];
   }
   if (name === "computer_capture_screen" && value.captured === true) {
     const dimensions = typeof value.width === "number" && typeof value.height === "number"

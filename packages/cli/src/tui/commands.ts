@@ -1,4 +1,4 @@
-import { OpenAICompatibleProvider, type ComputerController, type CredentialVaultService } from "@buddy/core";
+import { OpenAICompatibleProvider, type ComputerController, type CredentialVaultService, type ModelCapability } from "@buddy/core";
 import { resolveProviderDefinition, listProviders } from "../config/active.js";
 import type { ProviderDefinition } from "../config/catalog.js";
 import { fingerprint, resolveCredential } from "../config/credentials.js";
@@ -9,6 +9,11 @@ import { promptText, readSecret } from "./prompt.js";
 import type { TuiState } from "./state.js";
 import { COMPUTER_MODES, DEFAULT_COMPUTER_MODE, isComputerMode, type ComputerMode } from "../computer/mode.js";
 import type { ComputerInputAuditMetadata, GlobalStop } from "../computer/guard.js";
+import { ComputerActionLog, computerLogPath } from "../computer/guard.js";
+import { applyComputerConsentDecision, isComputerConsentGranted } from "../computer/consent.js";
+import { detectX11ComputerHost, isWaylandSession } from "../computer/detect.js";
+import { getComputerModelSupport, type ComputerModelSupport } from "../computer/model.js";
+import { applyModelCapabilities, mergeDeclaredCapabilities } from "../config/capabilities.js";
 
 export interface TerminalIo {
   input: RawInput;
@@ -63,6 +68,7 @@ export const COMMAND_HELP: Array<{ command: string; description: string }> = [
   { command: "/key", description: "Show which credential is active (never the key itself)" },
   { command: "/session", description: "Show the session details" },
   { command: "/clear", description: "Clear the conversation" },
+  { command: "/setup", description: "Configure model capabilities, computer consent and mode interactively" },
   { command: "/computer [mode]", description: "Show or set computer control mode: libre, demande, observation" },
   { command: "/stop", description: "Emergency stop: halt computer control and the running turn" },
   { command: "/resume", description: "Re-enable computer control after /stop" },
@@ -110,6 +116,9 @@ export async function handleCommand(line: string, context: CommandContext): Prom
     case "/clear":
       context.state.messages = [];
       context.io.output.write(`${context.io.styler.muted("Conversation cleared.")}\n`);
+      return "continue";
+    case "/setup":
+      await runSetup(context);
       return "continue";
     case "/computer":
       await setComputerMode(context, argument);
@@ -331,11 +340,18 @@ async function chooseModel(context: CommandContext): Promise<void> {
     return;
   }
 
-  const items: PickerItem[] = models.map((id) => ({
-    value: id,
-    label: id,
-    ...(id === state.model ? { current: true } : {}),
-  }));
+  const items: PickerItem[] = models.map((id) => {
+    const support = getComputerModelSupport(provider, id);
+    const ready = support.ok
+      ? io.styler.mineral("contrôle PC: oui")
+      : io.styler.muted("contrôle PC: non");
+    return {
+      value: id,
+      label: id,
+      detail: ready,
+      ...(id === state.model ? { current: true } : {}),
+    };
+  });
   const chosen = await selectOne(`Models — ${provider.label}`, items, io);
   if (!chosen) return;
 
@@ -343,6 +359,7 @@ async function chooseModel(context: CommandContext): Promise<void> {
   state.config.model = chosen;
   await context.persist();
   io.output.write(`${io.styler.accent(`Model set to ${chosen}.`)}\n`);
+  await offerCapabilitySetup(context, provider, chosen);
 }
 
 async function setModel(context: CommandContext, argument: string): Promise<void> {
@@ -355,6 +372,169 @@ async function setModel(context: CommandContext, argument: string): Promise<void
   state.config.model = argument;
   await context.persist();
   io.output.write(`${io.styler.accent(`Model set to ${argument}.`)}\n`);
+  const provider = state.providerId ? resolveProviderDefinition(state.config, state.providerId) : undefined;
+  if (provider) await offerCapabilitySetup(context, provider, argument);
+}
+
+function isYes(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "y" || normalized === "yes" || normalized === "oui";
+}
+
+async function declareCapabilities(
+  context: CommandContext,
+  provider: ProviderDefinition,
+  modelId: string,
+  support: ComputerModelSupport,
+): Promise<boolean> {
+  const { io, state } = context;
+  let canAct = support.declared.includes("tool-calling");
+  let canSee = support.declared.includes("vision");
+
+  io.output.write(`${io.styler.forest(`Pour contrôler ton ordinateur, BUDDY a besoin de savoir deux choses sur ce modèle (${modelId}):`)}\n`);
+
+  if (!canAct) {
+    const answer = await promptText(`Ce modèle peut-il exécuter des actions sur ton ordinateur (ouvrir des programmes, cliquer, écrire du texte) ? [y/N]`, io);
+    if (answer === undefined) {
+      io.output.write(`${io.styler.muted("Annulé.")}\n`);
+      return false;
+    }
+    canAct = isYes(answer);
+  }
+  if (!canSee) {
+    const answer = await promptText(`Ce modèle peut-il voir ton écran et analyser des images ? [y/N]`, io);
+    if (answer === undefined) {
+      io.output.write(`${io.styler.muted("Annulé.")}\n`);
+      return false;
+    }
+    canSee = isYes(answer);
+  }
+
+  if (canAct === support.declared.includes("tool-calling")
+    && canSee === support.declared.includes("vision")) {
+    io.output.write(`${io.styler.muted("Aucun changement enregistré.")}\n`);
+    return false;
+  }
+  if (!canAct && !canSee) {
+    io.output.write(`${io.styler.muted("Aucune capacité enregistrée ; BUDDY ne contrôlera pas l'ordinateur avec ce modèle.")}\n`);
+    return false;
+  }
+
+  const capabilities = mergeDeclaredCapabilities(support.declared as ModelCapability[], { toolCalling: canAct, vision: canSee });
+  state.config = applyModelCapabilities(state.config, provider.id, modelId, provider.baseUrl, capabilities);
+  await context.persist();
+  io.output.write(`${io.styler.mineral(`Enregistré pour ${provider.id}/${modelId}: ${capabilities.join(", ")}.`)}\n`);
+  if (!(canAct && canSee)) {
+    io.output.write(`${io.styler.danger("Le contrôle de l'ordinateur nécessite les deux : exécuter des actions et voir l'écran.")}\n`);
+  }
+  return true;
+}
+
+async function offerCapabilitySetup(
+  context: CommandContext,
+  provider: ProviderDefinition,
+  modelId: string,
+): Promise<void> {
+  const { io, state, env } = context;
+  if (!io.interactive || !io.keys) return;
+  if (!isComputerConsentGranted(state.config)) return;
+  if (!detectX11ComputerHost(env).available) return;
+  const support = getComputerModelSupport(provider, modelId);
+  if (support.ok) return;
+
+  io.output.write(
+    `${io.styler.danger(`Ce modèle ne contrôle pas l'ordinateur avec BUDDY.`)}\n`
+    + `${io.styler.muted("Lance /setup pour déclarer ses capacités, si tu sais qu'il peut exécuter des actions et voir l'écran.")}\n`,
+  );
+}
+
+async function runSetup(context: CommandContext): Promise<void> {
+  const { io, state, env } = context;
+  const provider = state.providerId ? resolveProviderDefinition(state.config, state.providerId) : undefined;
+  const model = state.model;
+  const host = detectX11ComputerHost(env);
+  const consentStatus = state.config.computer?.consent?.status ?? "not asked";
+  const currentMode = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
+
+  io.output.write(`${io.styler.forest("Setup")}\n`);
+  io.output.write(
+    `  provider     ${io.styler.accent(state.providerId ?? "none")}\n`
+    + `  model        ${io.styler.accent(model ?? "none")}\n`,
+  );
+  io.output.write(
+    `  computer     ${host.available ? io.styler.mineral("X11 ready") : io.styler.muted("unavailable: " + (host.reason ?? "X11 not detected"))}\n`
+    + `  consent      ${io.styler.accent(consentStatus)}\n`
+    + `  mode         ${io.styler.accent(currentMode)}\n`,
+  );
+
+  if (!provider || !model) {
+    io.output.write(`${io.styler.muted("Configure a provider and model first with /connect and /models.")}\n`);
+    return;
+  }
+
+  const support = getComputerModelSupport(provider, model);
+  const hasCapabilities = support.declared.length > 0
+    ? support.declared.join(", ")
+    : "aucune";
+  io.output.write(`  capabilities ${io.styler.accent(hasCapabilities)}\n`);
+
+  if (!support.ok) {
+    if (io.interactive && io.keys) {
+      io.output.write(`${io.styler.danger("Ce modèle ne peut pas encore contrôler l'ordinateur avec BUDDY.")}\n`);
+      await declareCapabilities(context, provider, model, support);
+    } else {
+      io.output.write(`${io.styler.muted("Lance /setup dans un terminal interactif pour déclarer ce que ce modèle sait faire.")}\n`);
+    }
+  }
+
+  if (!host.available) {
+    if (isWaylandSession(env)) {
+      io.output.write(`${io.styler.muted("Native computer control is disabled in Wayland; this adapter requires X11.")}\n`);
+    }
+    return;
+  }
+
+  if (!isComputerConsentGranted(state.config)) {
+    if (io.interactive && io.keys) {
+      const answer = await promptText("Autoriser le contrôle de l'ordinateur maintenant ? [y/N] (réponse enregistrée, ne sera pas redemandée)", io);
+      if (answer !== undefined) {
+        const granted = isYes(answer);
+        state.config = applyComputerConsentDecision(state.config, granted);
+        await context.persist();
+        const log = new ComputerActionLog(computerLogPath(env));
+        await log.record({
+          timestamp: state.config.computer?.consent?.decidedAt ?? new Date().toISOString(),
+          tool: "computer_consent",
+          target: "x11-local",
+          reason: "setup consent",
+          decision: granted ? "approved" : "denied",
+          outcome: "not-run",
+        }).catch(() => undefined);
+        io.output.write(
+          granted
+            ? `${io.styler.mineral("Autorisation enregistrée. Le contrôle de l'ordinateur est activé.")} ${io.styler.muted(context.computer ? "" : "Redémarre BUDDY pour l'activer dans cette session.")}\n`
+            : `${io.styler.muted("Contrôle de l'ordinateur désactivé (refusé). Tu peux relancer /setup plus tard.")}\n`,
+        );
+      }
+    } else {
+      io.output.write(`${io.styler.muted("Interactive terminal required to record computer consent.")}\n`);
+    }
+  }
+
+  if (isComputerConsentGranted(state.config) && io.interactive && io.keys) {
+    const currentMode = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
+    if (currentMode === "libre") {
+      io.output.write(`${io.styler.muted("Mode libre : les actions sensibles (cliquer, écrire) se font sans confirmation. Le mode demande demande une confirmation à chaque fois.")}\n`);
+    }
+    const answer = await promptText(`Mode de contrôle (libre, demande, observation) [${currentMode}]:`, io);
+    if (answer !== undefined && answer.length > 0) {
+      await setComputerMode(context, answer);
+    }
+  }
+  if (isComputerConsentGranted(state.config) && context.computer === undefined) {
+    io.output.write(`${io.styler.muted("Redémarre BUDDY si le contrôle de l'ordinateur n'était pas actif dans cette session.")}\n`);
+  }
 }
 
 async function switchProvider(context: CommandContext, argument: string): Promise<void> {
@@ -377,23 +557,30 @@ async function switchProvider(context: CommandContext, argument: string): Promis
   io.output.write(`${io.styler.accent(`Provider set to ${provider.id}.`)} ${io.styler.muted("Run /models to pick a model.")}\n`);
 }
 
+const MODE_DESCRIPTIONS: Record<ComputerMode, string> = {
+  libre: "libre : les actions sensibles (cliquer, écrire) se font sans confirmation",
+  demande: "demande : BUDDY demande une confirmation avant chaque action sensible",
+  observation: "observation : seul l'affichage des fenêtres est permis, pas de contrôle",
+};
+
 async function setComputerMode(context: CommandContext, argument: string): Promise<void> {
   const { io, state } = context;
   const current = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
-  const consent = state.config.computer?.consent?.status ?? "not asked";
+  const consentStatus = state.config.computer?.consent?.status ?? "non demandé";
   if (argument.length === 0) {
-    io.output.write(`${io.styler.accent(`Computer control mode: ${current}.`)} ${io.styler.muted("Consent: " + consent + ". Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
-    io.output.write(`${io.styler.muted("Emergency stop: /stop or Ctrl+K.")}\n`);
+    io.output.write(`${io.styler.accent(`Mode de contrôle : ${current} — ${MODE_DESCRIPTIONS[current]}`)}\n`);
+    io.output.write(`${io.styler.muted("Consentement : " + consentStatus + ". Choisis : " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    io.output.write(`${io.styler.muted("Arrêt d'urgence : /stop ou Ctrl+K.")}\n`);
     return;
   }
   if (!isComputerMode(argument)) {
-    io.output.write(`${io.styler.danger("Unknown mode '" + argument + "'.")} ${io.styler.muted("Choose: " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    io.output.write(`${io.styler.danger("Mode inconnu '" + argument + "'.")} ${io.styler.muted("Choisis : " + COMPUTER_MODES.join(", ") + ".")}\n`);
     return;
   }
   state.config = { ...state.config, computer: { ...state.config.computer, mode: argument } };
   await context.persist();
   if (context.computer) context.computer.mode = argument;
-  io.output.write(`${io.styler.accent(`Computer control mode set to ${argument}.`)}\n`);
+  io.output.write(`${io.styler.accent(`Mode de contrôle réglé sur ${argument} — ${MODE_DESCRIPTIONS[argument]}.`)}\n`);
 }
 
 function stopComputer(context: CommandContext): void {

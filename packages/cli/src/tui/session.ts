@@ -10,6 +10,7 @@ import {
 import type { ProviderDefinition } from "../config/catalog.js";
 import { createTools } from "../tools.js";
 import type { ComputerMode } from "../computer/mode.js";
+import type { ComputerActionLog } from "../computer/guard.js";
 
 export interface AgentTurnInput {
   provider: ProviderDefinition;
@@ -25,6 +26,8 @@ export interface AgentTurnInput {
   computerController?: ComputerController;
   /** Permission mode for computer tools. Defaults to "demande" when omitted. */
   computerMode?: ComputerMode;
+  /** Local JSONL journal for approved capability actions. */
+  actionJournal?: ComputerActionLog;
 }
 
 export interface AgentTurnResult {
@@ -51,6 +54,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     && modelCapabilities.includes("tool-calling");
   const { tools, policy } = createTools({
     enableFilesystem: input.enableFilesystem === true,
+    ...(input.actionJournal === undefined ? {} : { journal: input.actionJournal }),
     ...(computerEnabled ? { computerController: input.computerController, computerMode: input.computerMode } : {}),
   });
   const runtime = new AgentRuntime(provider, tools, policy, 8);
