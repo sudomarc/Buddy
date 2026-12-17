@@ -34,7 +34,12 @@ export function isComputerMode(value: unknown): value is ComputerMode {
 export function computerPermissions(mode: ComputerMode): ToolPermission[] {
   return Object.entries(COMPUTER_TOOL_RISK).map(([toolName, risk]) => {
     if (mode === "libre") {
-      return { toolName, mode: "allow" as PermissionMode, maxAutoApprovedRisk: "destructive" as ToolRisk };
+      return {
+        toolName,
+        mode: "allow" as PermissionMode,
+        maxAutoApprovedRisk: "destructive" as ToolRisk,
+        allowDestructive: true,
+      };
     }
     if (mode === "demande") {
       return { toolName, mode: (risk === "routine" ? "allow" : "ask") as PermissionMode, maxAutoApprovedRisk: "routine" as ToolRisk };
