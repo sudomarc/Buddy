@@ -26,7 +26,9 @@ import {
   type CommandRunner,
 } from "./command.js";
 import { parseDisplayGeometry, readPngDimensions, type DisplayBounds } from "./display.js";
+import { resolveDisplay } from "./display-detection.js";
 import {
+  X11AuthorizationError,
   X11BoundsError,
   X11CaptureError,
   X11EmergencyStopError,
@@ -58,6 +60,8 @@ export interface X11ComputerControllerOptions {
   maxCaptureBytes?: number;
   /** Opt in to XWayland-only control in a Wayland session. Native Wayland windows remain out of scope. */
   allowXWayland?: boolean;
+  /** Forced DISPLAY value. When omitted, env.DISPLAY is used, then /tmp/.X11-unix is scanned automatically. */
+  display?: string;
 }
 
 const allowedKeys = new Set(COMPUTER_KEY_NAMES);
@@ -100,7 +104,18 @@ export class X11ComputerController implements ComputerController {
   static async create(options: X11ComputerControllerOptions = {}): Promise<X11ComputerController> {
     const runner = options.runner ?? new SpawnCommandRunner();
     const env = options.env ?? process.env;
-    const controller = new X11ComputerController(runner, env, options);
+    const resolution = await resolveDisplay({ env, runner, display: options.display });
+
+    let effectiveEnv: NodeJS.ProcessEnv;
+    if (resolution.display) {
+      effectiveEnv = { ...env, DISPLAY: resolution.display };
+    } else if (resolution.authorization) {
+      throw new X11AuthorizationError(resolution.authorization.display, resolution.authorization.suggestedCommand);
+    } else {
+      throw new X11UnavailableError("No X11 display found; native mouse and keyboard control is disabled.");
+    }
+
+    const controller = new X11ComputerController(runner, effectiveEnv, options);
     await controller.probe();
     return controller;
   }

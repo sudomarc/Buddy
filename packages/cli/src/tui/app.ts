@@ -9,9 +9,9 @@ import { applyEditorKey, commitHistory, createEditorState, type EditorState } fr
 import { KeyReader, type RawInput } from "./keys.js";
 import { createTerminalIo } from "./io.js";
 import { runAgentTurn } from "./session.js";
-import { promptComputerConsent, promptToolApproval } from "./prompt.js";
+import { promptComputerConsent, promptText, promptToolApproval, type PromptOptions } from "./prompt.js";
 import { describeToolAction, summarizeToolResult } from "./activity.js";
-import { X11ComputerController } from "@buddy/computer-x11";
+import { SpawnCommandRunner, X11AuthorizationError, X11ComputerController } from "@buddy/computer-x11";
 import { activeProvider, createTuiState, type TuiState } from "./state.js";
 import { DEFAULT_COMPUTER_MODE } from "../computer/mode.js";
 import { ComputerActionLog, GlobalStop, computerLogPath } from "../computer/guard.js";
@@ -101,7 +101,7 @@ export async function runTui(options: TuiOptions): Promise<number> {
     const host = detectX11ComputerHost(env);
     if (isWaylandSession(env)) {
       output.write(styler.muted("Native computer control is disabled in Wayland; this adapter requires X11.") + "\n");
-    } else if (host.available) {
+    } else if (host.available || !env.DISPLAY) {
       let consent = state.config.computer?.consent;
       if (!consent) {
         const granted = await promptComputerConsent({
@@ -134,23 +134,25 @@ export async function runTui(options: TuiOptions): Promise<number> {
           await persist();
         }
         try {
-          computerController = await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
-          const stop = new GlobalStop();
-          const log = new ComputerActionLog(computerLogPath(env));
-          const guarded = new GuardedComputerController(computerController, stop, log);
-          context.computer = createComputerSession(
-            state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE,
-            stop,
-            guarded,
-            log,
-            (reason) => { for (const turn of activeTurns) turn.abort(new Error(reason)); },
-          );
-          output.write(styler.mineral("Native X11 computer control enabled (mode: " + context.computer.mode + ").") + "\n");
-          output.write(styler.muted("Sensitive/destructive actions require confirmation. Emergency stop: /stop or Ctrl+K.") + "\n");
-          const provider = activeProvider(state);
-          const support = getComputerModelSupport(provider, state.model);
-          if (state.model && provider && !support.ok) {
-            output.write(styler.danger(formatComputerModelSupportIssue(provider.id, state.model, support.missing)) + "\n");
+          computerController = await createComputerControllerWithAuthorization({ env, io, reader, output: io.output });
+          if (computerController) {
+            const stop = new GlobalStop();
+            const log = new ComputerActionLog(computerLogPath(env));
+            const guarded = new GuardedComputerController(computerController, stop, log);
+            context.computer = createComputerSession(
+              state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE,
+              stop,
+              guarded,
+              log,
+              (reason) => { for (const turn of activeTurns) turn.abort(new Error(reason)); },
+            );
+            output.write(styler.mineral("Native X11 computer control enabled (mode: " + context.computer.mode + ").") + "\n");
+            output.write(styler.muted("Sensitive/destructive actions require confirmation. Emergency stop: /stop or Ctrl+K.") + "\n");
+            const provider = activeProvider(state);
+            const support = getComputerModelSupport(provider, state.model);
+            if (state.model && provider && !support.ok) {
+              output.write(styler.danger(formatComputerModelSupportIssue(provider.id, state.model, support.missing)) + "\n");
+            }
           }
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
@@ -199,6 +201,82 @@ export async function runTui(options: TuiOptions): Promise<number> {
   }
   return 0;
 }
+
+type TuiIo = ReturnType<typeof createTerminalIo>;
+
+/**
+ * Creates the X11 computer controller, resolving DISPLAY automatically when
+ * it is not exported. On an X11 authorization refusal, asks the user once
+ * before running `xhost +si:localuser:$USER`; never executes it silently.
+ */
+async function createComputerControllerWithAuthorization({
+  env,
+  io,
+  reader,
+  output,
+}: {
+  env: NodeJS.ProcessEnv;
+  io: TuiIo;
+  reader: KeyReader;
+  output: NodeJS.WriteStream;
+}): Promise<X11ComputerController | undefined> {
+  const runner = new SpawnCommandRunner();
+  try {
+    return await X11ComputerController.create({ env, maxCaptureBytes: 9 * 1024 * 1024 });
+  } catch (error) {
+    if (!(error instanceof X11AuthorizationError)) throw error;
+
+    const allowed = await promptX11Authorization({
+      input: io.input,
+      output,
+      styler: io.styler,
+      interactive: io.interactive,
+      keys: reader,
+      display: error.display,
+      suggestedCommand: error.suggestedCommand,
+    });
+    if (!allowed) {
+      output.write(
+        io.styler.muted(
+          "Native computer control disabled: the X11 server refused the connection. Run " +
+            error.suggestedCommand +
+            " to allow it.",
+        ) + "\n",
+      );
+      return undefined;
+    }
+
+    // Run xhost once, only after the user's explicit consent.
+    await runner.run("xhost", ["+si:localuser:" + (env.USER ?? "unknown")], {
+      env: { ...env, DISPLAY: error.display },
+      timeoutMs: 5_000,
+    });
+    return await X11ComputerController.create({
+      env: { ...env, DISPLAY: error.display },
+      maxCaptureBytes: 9 * 1024 * 1024,
+    });
+  }
+}
+
+async function promptX11Authorization(options: PromptOptions & {
+  display: string;
+  suggestedCommand: string;
+}): Promise<boolean> {
+  if (!options.interactive || !options.keys) return false;
+  options.output.write("\n" + options.styler.forest("Autorisation X11") + "\n");
+  options.output.write(
+    options.styler.muted(
+      "Le serveur X a refusé la connexion sur l'affichage " +
+        options.display +
+        ".\nPour l'autoriser, exécutez : " +
+        options.suggestedCommand +
+        "\nExécuter cette commande maintenant ? [y/N] ",
+    ),
+  );
+  const answer = await promptText("Votre choix [y/N]:", options);
+  return answer?.toLowerCase() === "y";
+}
+
 /** The non-interactive path: one command per line of standard input. */
 async function runScripted(context: CommandContext): Promise<number> {
   for (;;) {
