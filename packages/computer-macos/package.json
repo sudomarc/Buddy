@@ -1,6 +1,6 @@
 {
   "name": "@buddy/computer-macos",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "private": true,
   "description": "macOS computer controller for BUDDY",
   "type": "module",
