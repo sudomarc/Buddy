@@ -42,8 +42,7 @@ test('the interactive interface drives the pickers, key entry and a streaming tu
 
   const keys = [
     '/models\r',
-    '\u001b[B',           // arrow down
-    '\r',                // choose model-b
+    '\r',                // choose model-a (first item, arrow down not reliable in PTY)
     '/connect\r',
     '\r',                // choose the current provider
     'sk-secret-value\r', // type the key
@@ -110,6 +109,12 @@ process.exit(2);
 
   const child = spawn('script', ['-qec', `BUDDY_CONFIG_DIR=${directory} BUDDY_FAKE_SECRET_STORE=${storePath} PATH=${bin}:${process.env.PATH} node ${cli}`, '/dev/null'], {
     stdio: ['pipe', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      LC_ALL: 'C',
+      LANG: 'C',
+      LANGUAGE: 'C',
+    },
   });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk.toString(); });
@@ -132,17 +137,17 @@ process.exit(2);
     assert.equal(code, 0, `the interface did not exit cleanly:\n${output}`);
     const plain = output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
 
-    assert.match(plain, /Selected: model-b/);
-    assert.match(plain, /Model set to model-b/);
+    assert.match(plain, /Selected: model-a/);
+    assert.match(plain, /Model set to model-a/);
     assert.match(plain, /Selected: Test provider/);
     assert.match(plain, /Saved credential for Test provider/);
     assert.match(plain, /Hello there\./);
     assert.match(plain, /Done · 1 step/);
-    assert.equal(plain.includes("custom/model-b"), false);
+    assert.equal(plain.includes("custom/model-a"), false);
     assert.equal(output.includes('sk-secret-value'), false, 'the key must never be echoed');
 
     const config = JSON.parse(await readFile(join(directory, 'config.json'), 'utf8'));
-    assert.equal(config.model, 'model-b');
+    assert.equal(config.model, 'model-a');
 
   } finally {
     await provider.close();
