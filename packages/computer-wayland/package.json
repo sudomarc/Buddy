@@ -1,6 +1,6 @@
 {
   "name": "@buddy/computer-wayland",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "private": true,
   "description": "Wayland computer controller for BUDDY",
   "type": "module",
