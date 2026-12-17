@@ -101,25 +101,34 @@ test("runtime sends a validated screenshot as image content to the next model st
   assert.ok(result.messages.some((message) => typeof message.content === "string" && message.content.includes("Desktop screenshot omitted from retained conversation history")));
 });
 
-test("runtime rejects computer actions in the same model step as a screen capture", async () => {
+test("runtime blocks a computer action in the same model step as a screen capture instead of executing it", async () => {
   const calls = { captures: 0, actions: 0 };
   const runtime = new AgentRuntime(
-    provider([assistant(
-      toolCall("computer_capture_screen", "capture-1"),
-      toolCall("computer_click_pointer", "click-1"),
-    )]),
+    provider([
+      assistant(
+        toolCall("computer_capture_screen", "capture-1"),
+        toolCall("computer_click_pointer", "click-1"),
+      ),
+      finalAnswer(),
+    ]),
     registry(calls),
     policy(),
   );
-  await assert.rejects(runtime.run({
+  const result = await runtime.run({
     userId: "test",
     model: "vision-test",
     modelCapabilities: ["tool-calling", "vision"],
     messages: [{ role: "user", content: "Click." }],
     onToolApproval: async () => true,
-  }), /previous model step/i);
+  });
+
+  assert.equal(result.message.content, "Done.");
   assert.equal(calls.captures, 1);
   assert.equal(calls.actions, 0);
+  const blocked = result.messages.find(
+    (message) => message.role === "tool" && message.content.includes("previous model step first"),
+  );
+  assert.ok(blocked, "the blocked click returned a recoverable tool error instead of executing");
 });
 
 test("one screenshot authorizes at most one computer action", async () => {
@@ -131,18 +140,26 @@ test("one screenshot authorizes at most one computer action", async () => {
         toolCall("computer_click_pointer", "click-1"),
         toolCall("computer_click_pointer", "click-2"),
       ),
+      finalAnswer(),
     ]),
     registry(calls),
     policy(),
   );
-  await assert.rejects(runtime.run({
+  const result = await runtime.run({
     userId: "test",
     model: "vision-test",
     modelCapabilities: ["tool-calling", "vision"],
     messages: [{ role: "user", content: "Click twice." }],
     onToolApproval: async () => true,
-  }), /fresh screenshot/i);
+  });
+
+  assert.equal(result.message.content, "Done.");
+  assert.equal(calls.captures, 1);
   assert.equal(calls.actions, 1);
+  const blocked = result.messages.find(
+    (message) => message.role === "tool" && message.content.includes("previous model step first"),
+  );
+  assert.ok(blocked, "the second click was blocked and reported as a recoverable tool error");
 });
 
 test("runtime rejects computer use without explicit vision and tool-calling capabilities", async () => {
@@ -187,22 +204,78 @@ test("runtime rejects malformed PNG, wrong MIME type, and mismatched dimensions"
   }
 });
 
-test("runtime rejects a screenshot that is older than 30 seconds before an action", async () => {
+test("runtime blocks a computer action on a screenshot older than 30 seconds instead of executing it", async () => {
   const calls = { captures: 0, actions: 0, captureResult: capture({ capturedAt: new Date(Date.now() - 31_000).toISOString() }) };
   const runtime = new AgentRuntime(
     provider([
       assistant(toolCall("computer_capture_screen", "capture-1")),
       assistant(toolCall("computer_click_pointer", "click-1")),
+      finalAnswer(),
     ]),
     registry(calls),
     policy(),
   );
-  await assert.rejects(runtime.run({
+  const result = await runtime.run({
     userId: "test",
     model: "vision-test",
     modelCapabilities: ["tool-calling", "vision"],
     messages: [{ role: "user", content: "Click." }],
     onToolApproval: async () => true,
-  }), /fresh screenshot/i);
+  });
+
+  assert.equal(result.message.content, "Done.");
+  assert.equal(calls.captures, 1);
   assert.equal(calls.actions, 0);
+  const blocked = result.messages.find(
+    (message) => message.role === "tool" && message.content.includes("previous model step first"),
+  );
+  assert.ok(blocked, "the stale capture did not authorize an action; recoverable error returned instead");
+});
+
+test("runtime recovers: same-step capture+click blocks the click, then fresh capture lets action succeed", async () => {
+  const calls = { captures: 0, actions: 0 };
+  const requests = [];
+  const runtime = new AgentRuntime(
+    {
+      id: "vision-test",
+      listModels: async () => [],
+      complete: async (request) => {
+        requests.push({ messages: [...(request.messages ?? [])] });
+        if (requests.length === 1) {
+          return {
+            message: {
+              role: "assistant",
+              content: "",
+              toolCalls: [toolCall("computer_capture_screen", "capture-1"), toolCall("computer_click_pointer", "click-1")],
+            },
+            finishReason: "tool_calls",
+          };
+        }
+        if (requests.length === 2) {
+          return { message: { role: "assistant", content: "", toolCalls: [toolCall("computer_capture_screen", "capture-2")] }, finishReason: "tool_calls" };
+        }
+        if (requests.length === 3) {
+          return { message: { role: "assistant", content: "", toolCalls: [toolCall("computer_click_pointer", "click-2")] }, finishReason: "tool_calls" };
+        }
+        return { message: { role: "assistant", content: "Done." }, finishReason: "stop" };
+      },
+    },
+    registry(calls),
+    policy(),
+  );
+  const result = await runtime.run({
+    userId: "test",
+    model: "vision-test",
+    modelCapabilities: ["tool-calling", "vision"],
+    messages: [{ role: "user", content: "Click." }],
+    onToolApproval: async () => true,
+  });
+
+  assert.equal(result.message.content, "Done.");
+  assert.equal(calls.captures, 2);
+  assert.equal(calls.actions, 1);
+  const blocked = result.messages.find((message) => message.role === "tool" && typeof message.content === "string" && message.content.includes("previous model step first"));
+  assert.ok(blocked, "same-step click was blocked with a recoverable error instead of executing");
+  const freshImage = requests[2]?.messages.find((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "image"));
+  assert.ok(freshImage, "after blocking, a fresh capture was sent to the model before the action succeeded");
 });

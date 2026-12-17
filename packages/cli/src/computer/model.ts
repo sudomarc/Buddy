@@ -32,10 +32,7 @@ export function formatComputerModelSupportIssue(
   modelId: string,
   missing: ComputerCapability[],
 ): string {
-  const caps = JSON.stringify(["chat", "tool-calling", "vision"]);
-  return "Computer control is ready, but the active model (" + providerId + "/" + modelId + ") "
-    + "does not declare the required capabilities: " + missing.join(", ") + ". "
-    + "BUDDY will not control the computer without explicit model capabilities. "
-    + "To enable it, add modelCapabilities for this exact model in config (providers."
-    + providerId + ".modelCapabilities[\"" + modelId + "\"] = " + caps + ") and only if you trust that model/provider supports vision and tool calling.";
+  return "Le contrôle de l'ordinateur est prêt, mais ce modèle (" + providerId + "/" + modelId + ") "
+    + "n'est pas encore configuré pour cela. BUDDY ne contrôlera pas l'ordinateur sans cette configuration. "
+    + "Lance /setup pour déclarer ce que ce modèle sait faire, et uniquement si tu fais confiance à ce modèle et à ce fournisseur.";
 }

@@ -56,6 +56,19 @@ Tool activity is presented separately from the model conversation:
 
 The assistant is instructed to reply in the user's language, lead with useful results, execute safe available steps instead of stopping at advice, and clearly identify incomplete or unverified work. These instructions do not grant tools or permissions that the runtime has not provided.
 
+## Model capabilities for computer control
+
+Native X11 computer control is enabled only when the active provider/model pair is explicitly declared as supporting both `vision` and `tool-calling`. Nothing is inferred from model names.
+
+Run `/setup` in an interactive terminal to declare them for the exact model. BUDDY asks two explicit questions:
+
+- Does this model support tool calls (`tool-calling`)?
+- Does this model accept images as input (`vision`)?
+
+Answering `y` stores `providers.<provider>.modelCapabilities["<exact model id>"] = ["chat", "tool-calling", "vision"]` in `~/.config/buddy/config.json` (or `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME`). Answering `n` leaves the model undeclared; BUDDY will not control the computer for it. Declared capabilities can be edited directly in the config file, but only declare capabilities you trust the model and provider truly support.
+
+After `/models` or `/model <id>`, if the selected model lacks declared capabilities, BUDDY offers to run this declaration flow immediately.
+
 ## Native X11 computer control
 
 The interactive TUI can automatically enable native X11 computer control (no manual config edit) when all of the following are true:
