@@ -5,6 +5,8 @@ implementation and its verification exist.
 
 ## Unreleased — 2026-12-17
 
+- **Automated release on merge:** every merge to `main` now bumps the patch version, creates a `vX.Y.Z` tag, and triggers the GitHub Actions release pipeline (Debian package, signed APT repository, GitHub Release, and website update). No manual tagging or release step is needed.
+
 - **Interactive setup (`/setup`):** declares model capabilities (`vision`, `tool-calling`) for the exact provider/model pair, records computer consent and mode, and shows X11 readiness. After `/models` or `/model`, BUDDY prompts to declare missing capabilities instead of showing a raw JSON snippet.
 - **Recoverable screenshot guard:** a computer action attempted before a fresh capture is reported as a recoverable tool error instead of aborting the turn; the model can capture and retry. No action is ever executed without a fresh observation.
 - **Local capability tools in the interactive CLI:** adds confirmed `fs_write`, `fs_delete`, `shell_run` and `web_fetch` tools alongside the existing read-only filesystem and X11 computer tools.

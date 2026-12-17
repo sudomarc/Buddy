@@ -51,11 +51,45 @@ jobs:
           current_version="$(node -p "require('./package.json').version")"
           if [[ "$current_version" == "$previous_version" ]]; then
             commit_subject="$(git log -1 --format=%s "$CURRENT_SHA")"
-            if [[ "$commit_subject" != *"[republish-release]"* ]]; then
-              echo "No canonical version change; no release tag is needed."
-              echo "tag=" >> "$GITHUB_OUTPUT"
+            if [[ "$commit_subject" == *"[republish-release]"* ]]; then
+              tag="v${current_version}"
+              node scripts/check-release-tag.mjs "$tag"
+              if ! git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+                echo "Cannot republish $tag because the immutable release tag does not exist." >&2
+                exit 1
+              fi
+              git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+              tagged_commit="$(git rev-list -n 1 "$tag")"
+              if ! git merge-base --is-ancestor "$tagged_commit" "$CURRENT_SHA"; then
+                echo "Tag $tag does not point to an ancestor of the recovery commit; refusing to republish." >&2
+                exit 1
+              fi
+              echo "Verified existing tag $tag for an explicit release recovery."
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+
+            # Auto-bump patch version on every merge to main so each merge
+            # produces a release tag, then the tag pipeline publishes it.
+            new_version="$(node -p "const p=require('./package.json').version.split('.'); p[2]=String(Number(p[2])+1); p.join('.')")"
+            node -e "
+              const fs=require('fs');
+              const paths=['package.json','package-lock.json',...fs.readdirSync('packages').map(d=>'packages/'+d+'/package.json').filter(f=>fs.existsSync(f))];
+              for (const p of paths) {
+                const c=JSON.parse(fs.readFileSync(p,'utf8'));
+                if (c.version) c.version='$new_version';
+                fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n');
+              }
+            "
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json packages/*/package.json
+            git commit -m "release: bump version to $new_version"
+            git push origin main
+            echo "Bumped version to $new_version; the next workflow run will create the tag and release."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
             tag="v${current_version}"
             node scripts/check-release-tag.mjs "$tag"
