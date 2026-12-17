@@ -352,6 +352,7 @@ export async function startLocalAiServer(env: NodeJS.ProcessEnv = process.env): 
   const logFd = openSync(logPath, "a", 0o600);
   const threadCount = Math.max(1, Math.min(4, cpus().length));
   let child: ChildProcess;
+  let spawnError: Error | undefined;
   try {
     child = spawn(manifest.serverPath, [
       "--model", manifest.modelPath,
@@ -368,11 +369,11 @@ export async function startLocalAiServer(env: NodeJS.ProcessEnv = process.env): 
       stdio: ["ignore", logFd, logFd],
       env: envWithLibraries,
     });
+    child.once("error", (error) => { spawnError = error; });
   } finally {
     closeSync(logFd);
   }
-  if (!child.pid) throw new Error("llama-server did not start.");
-  child.once("error", () => undefined);
+  if (!child.pid) throw new Error("llama-server did not start." + (spawnError ? " " + spawnError.message : ""));
   child.unref();
   const pidFileValue: LocalAiPidFile = {
     pid: child.pid,
