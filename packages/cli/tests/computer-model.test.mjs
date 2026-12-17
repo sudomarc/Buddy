@@ -37,5 +37,5 @@ test("support issue message is explicit and actionable", () => {
   assert.match(msg, /vision/);
   assert.match(msg, /tool-calling/);
   assert.match(msg, /modelCapabilities/);
-  assert.match(msg, /will not control the computer/i);
+  assert.match(msg, /ne contrôlera pas l.ordinateur/i);
 });

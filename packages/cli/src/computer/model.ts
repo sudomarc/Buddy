@@ -33,6 +33,8 @@ export function formatComputerModelSupportIssue(
   missing: ComputerCapability[],
 ): string {
   return "Le contrôle de l'ordinateur est prêt, mais ce modèle (" + providerId + "/" + modelId + ") "
-    + "n'est pas encore configuré pour cela. BUDDY ne contrôlera pas l'ordinateur sans cette configuration. "
-    + "Lance /setup pour déclarer ce que ce modèle sait faire, et uniquement si tu fais confiance à ce modèle et à ce fournisseur.";
+    + "n'est pas encore configuré pour cela (capacités manquantes : " + missing.join(", ") + "). "
+    + "BUDDY ne contrôlera pas l'ordinateur sans cette configuration. "
+    + "Lance /setup pour déclarer ce que ce modèle sait faire (modelCapabilities), "
+    + "et uniquement si tu fais confiance à ce modèle et à ce fournisseur.";
 }

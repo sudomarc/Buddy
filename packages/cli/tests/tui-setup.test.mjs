@@ -95,8 +95,8 @@ test("/setup records a denied consent without capabilities changes", async () =>
   };
   const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
 
-  // decline capabilities, decline consent
-  rawInput.emit("data", "n\nn\n");
+  // decline both capabilities, then decline consent (third prompt)
+  rawInput.emit("data", "n\nn\nn\n");
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);

@@ -78,6 +78,11 @@ jobs:
               for (const p of paths) {
                 const c=JSON.parse(fs.readFileSync(p,'utf8'));
                 if (c.version) c.version='$new_version';
+                if (p==='package-lock.json' && c.packages) {
+                  for (const [key,entry] of Object.entries(c.packages)) {
+                    if ((key==='' || /^packages\/[^/]+$/.test(key)) && entry.version) entry.version='$new_version';
+                  }
+                }
                 fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n');
               }
             "
