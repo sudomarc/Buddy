@@ -35,15 +35,14 @@ async function tempLog() {
   return { dir, log: new ComputerActionLog(join(dir, "computer-actions.log")) };
 }
 
-test("libre allows every tool except destructive, which still asks", () => {
+test("libre allows every computer action without per-action confirmation", () => {
   const policy = new PermissionPolicy();
   applyComputerMode(policy, "libre");
-  assert.equal(policy.evaluate("computer_move_pointer", "sensitive").allowed, true);
-  assert.equal(policy.evaluate("computer_list_windows", "routine").allowed, true);
-  // Destructive risk is always confirmed by PermissionPolicy, even in libre.
-  const typed = policy.evaluate("computer_type_text", "destructive");
-  assert.equal(typed.allowed, false);
-  assert.equal(typed.requiresConfirmation, true);
+  for (const [name, risk] of Object.entries(COMPUTER_TOOL_RISK)) {
+    const decision = policy.evaluate(name, risk);
+    assert.equal(decision.allowed, true, name);
+    assert.equal(decision.requiresConfirmation, false, name);
+  }
 });
 
 test("demande allows routine and asks for sensitive and destructive", () => {
@@ -91,8 +90,9 @@ test("createTools registers declared risks and evaluates permissions using regis
         assert.equal(decision.requiresConfirmation, false, name);
       } else if (mode === "demande" && expectedRisk !== "routine") {
         assert.equal(decision.requiresConfirmation, true, name);
-      } else if (mode === "libre" && expectedRisk === "destructive") {
-        assert.equal(decision.requiresConfirmation, true, name);
+      } else if (mode === "libre") {
+        assert.equal(decision.allowed, true, name);
+        assert.equal(decision.requiresConfirmation, false, name);
       } else {
         assert.equal(decision.allowed, true, name);
       }
