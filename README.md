@@ -23,6 +23,8 @@ The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 i
 
 ```bash
 buddy                    # interactive terminal interface
+buddy local-ai setup      # install a local Qwen3-VL model (optional)
+buddy local-ai status     # inspect the local runtime
 buddy auth login openai  # store a provider key (hidden input)
 buddy auth list          # show stored credentials (fingerprints only)
 buddy providers          # list the providers you can use
@@ -76,6 +78,7 @@ npm run package:deb     # builds a self-contained binary and dist/buddy_<version
 ## Documentation
 
 - Architecture: docs/ARCHITECTURE.md
+- Local AI installer: docs/LOCAL_AI.md
 - Decisions: docs/DECISIONS.md
 - Roadmap: docs/ROADMAP.md
 - Delivery milestones: docs/MILESTONES.md
