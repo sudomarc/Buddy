@@ -85,7 +85,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package.json package-lock.json packages/*/package.json
             git commit -m "release: bump version to $new_version"
-            git push origin main
+            git push origin HEAD:main
             echo "Bumped version to $new_version; the next workflow run will create the tag and release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
