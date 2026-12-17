@@ -2,7 +2,7 @@ import type { PermissionMode, PermissionPolicy, ToolPermission, ToolRisk } from 
 
 export const COMPUTER_MODES = ["libre", "demande", "observation"] as const;
 export type ComputerMode = (typeof COMPUTER_MODES)[number];
-export const DEFAULT_COMPUTER_MODE: ComputerMode = "demande";
+export const DEFAULT_COMPUTER_MODE: ComputerMode = "libre";
 
 /** Risk assigned to each computer tool. Changing a value here changes its permission. */
 export const COMPUTER_TOOL_RISK: Readonly<Record<string, ToolRisk>> = Object.freeze({
@@ -27,14 +27,19 @@ export function isComputerMode(value: unknown): value is ComputerMode {
 /**
  * Permission per computer tool for a mode.
  *
- * - libre: allow; destructive risk still requires confirmation via PermissionPolicy.
+ * - libre: explicitly allows every local computer action, including text and key input.
  * - demande: routine allowed; sensitive and destructive asked.
  * - observation: only window listing is allowed; captures and actions are denied.
  */
 export function computerPermissions(mode: ComputerMode): ToolPermission[] {
   return Object.entries(COMPUTER_TOOL_RISK).map(([toolName, risk]) => {
     if (mode === "libre") {
-      return { toolName, mode: "allow" as PermissionMode, maxAutoApprovedRisk: "destructive" as ToolRisk };
+      return {
+        toolName,
+        mode: "allow" as PermissionMode,
+        maxAutoApprovedRisk: "destructive" as ToolRisk,
+        allowDestructive: true,
+      };
     }
     if (mode === "demande") {
       return { toolName, mode: (risk === "routine" ? "allow" : "ask") as PermissionMode, maxAutoApprovedRisk: "routine" as ToolRisk };

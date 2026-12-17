@@ -5,6 +5,9 @@ implementation and its verification exist.
 
 ## Unreleased — 2026-12-17
 
+- **Autonomous computer control:** the default `libre` mode now honors its explicit destructive-risk grant for typing and key presses, so local computer actions do not require per-action confirmation after the one-time consent. The `demande` and `observation` modes retain their separate behavior.
+- **Verified model capability limits:** setup no longer accepts a manual `vision` declaration for NVIDIA Nemotron 3.5 Lightning (text-only) and points to the Super VL model for visual tasks.
+
 - **Automated release on merge:** every merge to `main` now bumps the patch version, creates a `vX.Y.Z` tag, and triggers the GitHub Actions release pipeline (Debian package, signed APT repository, GitHub Release, and website update). No manual tagging or release step is needed.
 
 - **Interactive setup (`/setup`):** declares model capabilities (`vision`, `tool-calling`) for the exact provider/model pair, records computer consent and mode, and shows X11 readiness. After `/models` or `/model`, BUDDY prompts to declare missing capabilities instead of showing a raw JSON snippet.

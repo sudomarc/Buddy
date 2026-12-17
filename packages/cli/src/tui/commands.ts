@@ -390,9 +390,14 @@ async function declareCapabilities(
 ): Promise<boolean> {
   const { io, state } = context;
   let canAct = support.declared.includes("tool-calling");
-  let canSee = support.declared.includes("vision");
+  const visionBlocked = support.unsupported.includes("vision");
+  let canSee = support.declared.includes("vision") && !visionBlocked;
+  const shouldRemoveUnsupportedVision = visionBlocked && support.declared.includes("vision");
 
   io.output.write(`${io.styler.forest(`Pour contrôler ton ordinateur, BUDDY a besoin de savoir deux choses sur ce modèle (${modelId}):`)}\n`);
+  if (visionBlocked && support.limitation) {
+    io.output.write(`${io.styler.danger(support.limitation)}\n`);
+  }
 
   if (!canAct) {
     const answer = await promptText(`Ce modèle peut-il exécuter des actions sur ton ordinateur (ouvrir des programmes, cliquer, écrire du texte) ? [y/N]`, io);
@@ -402,7 +407,7 @@ async function declareCapabilities(
     }
     canAct = isYes(answer);
   }
-  if (!canSee) {
+  if (!canSee && !visionBlocked) {
     const answer = await promptText(`Ce modèle peut-il voir ton écran et analyser des images ? [y/N]`, io);
     if (answer === undefined) {
       io.output.write(`${io.styler.muted("Annulé.")}\n`);
@@ -416,7 +421,7 @@ async function declareCapabilities(
     io.output.write(`${io.styler.muted("Aucun changement enregistré.")}\n`);
     return false;
   }
-  if (!canAct && !canSee) {
+  if (!canAct && !canSee && !shouldRemoveUnsupportedVision) {
     io.output.write(`${io.styler.muted("Aucune capacité enregistrée ; BUDDY ne contrôlera pas l'ordinateur avec ce modèle.")}\n`);
     return false;
   }
@@ -445,7 +450,7 @@ async function offerCapabilitySetup(
 
   io.output.write(
     `${io.styler.danger(`Ce modèle ne contrôle pas l'ordinateur avec BUDDY.`)}\n`
-    + `${io.styler.muted("Lance /setup pour déclarer ses capacités, si tu sais qu'il peut exécuter des actions et voir l'écran.")}\n`,
+    + `${io.styler.muted(support.limitation ?? "Lance /setup pour déclarer les capacités réelles de ce modèle.")}\n`,
   );
 }
 
@@ -474,8 +479,11 @@ async function runSetup(context: CommandContext): Promise<void> {
   }
 
   const support = getComputerModelSupport(provider, model);
-  const hasCapabilities = support.declared.length > 0
-    ? support.declared.join(", ")
+  const usableCapabilities = support.declared.filter(
+    (capability) => !support.unsupported.some((unsupported) => unsupported === capability),
+  );
+  const hasCapabilities = usableCapabilities.length > 0
+    ? usableCapabilities.join(", ")
     : "aucune";
   io.output.write(`  capabilities ${io.styler.accent(hasCapabilities)}\n`);
 
@@ -524,9 +532,6 @@ async function runSetup(context: CommandContext): Promise<void> {
 
   if (isComputerConsentGranted(state.config) && io.interactive && io.keys) {
     const currentMode = state.config.computer?.mode ?? DEFAULT_COMPUTER_MODE;
-    if (currentMode === "libre") {
-      io.output.write(`${io.styler.muted("Mode libre : les actions sensibles (cliquer, écrire) se font sans confirmation. Le mode demande demande une confirmation à chaque fois.")}\n`);
-    }
     const answer = await promptText(`Mode de contrôle (libre, demande, observation) [${currentMode}]:`, io);
     if (answer !== undefined && answer.length > 0) {
       await setComputerMode(context, answer);
@@ -558,8 +563,8 @@ async function switchProvider(context: CommandContext, argument: string): Promis
 }
 
 const MODE_DESCRIPTIONS: Record<ComputerMode, string> = {
-  libre: "libre : les actions sensibles (cliquer, écrire) se font sans confirmation",
-  demande: "demande : BUDDY demande une confirmation avant chaque action sensible",
+  libre: "libre : contrôle autonome de l'ordinateur, sans confirmation action par action",
+  demande: "demande : BUDDY demande une confirmation avant chaque action sensible ou destructive",
   observation: "observation : seul l'affichage des fenêtres est permis, pas de contrôle",
 };
 

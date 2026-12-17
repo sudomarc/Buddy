@@ -102,7 +102,11 @@ test('native computer tools are registered only when a controller is supplied an
     stop: () => undefined,
     reset: () => undefined,
   };
-  const { tools, policy } = createTools({ enableFilesystem: true, computerController: controller });
+  const { tools, policy } = createTools({
+    enableFilesystem: true,
+    computerController: controller,
+    computerMode: "demande",
+  });
   for (const name of [
     'computer_capture_screen', 'computer_move_pointer', 'computer_click_pointer',
     'computer_drag_pointer', 'computer_scroll_pointer', 'computer_type_text',

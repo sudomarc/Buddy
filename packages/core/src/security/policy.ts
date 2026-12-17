@@ -4,8 +4,10 @@ export type PermissionMode = "allow" | "ask" | "deny";
 export interface ToolPermission {
   toolName: string;
   mode: PermissionMode;
-  /** Risk levels above this threshold are never auto-approved. */
+  /** Highest non-financial risk that may be auto-approved for this tool. */
   maxAutoApprovedRisk?: ToolRisk;
+  /** Explicit opt-in for destructive actions when maxAutoApprovedRisk is "destructive". */
+  allowDestructive?: boolean;
 }
 
 export interface PermissionDecision {
@@ -44,8 +46,11 @@ export class PermissionPolicy {
     if (permission.mode === "ask") {
       return { allowed: false, requiresConfirmation: true, reason: "This tool requires user confirmation." };
     }
-    if (risk === "destructive" || risk === "financial") {
-      return { allowed: false, requiresConfirmation: true, reason: `Risk level '${risk}' always requires explicit confirmation.` };
+    if (risk === "financial") {
+      return { allowed: false, requiresConfirmation: true, reason: "Financial actions always require explicit confirmation." };
+    }
+    if (risk === "destructive" && permission.allowDestructive !== true) {
+      return { allowed: false, requiresConfirmation: true, reason: "Destructive actions require an explicit allowDestructive grant." };
     }
     const maxRisk = permission.maxAutoApprovedRisk ?? "routine";
     if (riskOrder[risk] > riskOrder[maxRisk]) {

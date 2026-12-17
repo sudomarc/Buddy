@@ -18,7 +18,7 @@ The shared TypeScript ComputerController is the boundary between the agent and a
 - computer_list_windows
 - computer_focus_window
 
-Tools are risk-classified individually: window listing/focus are routine, capture and pointer/mouse actions are sensitive, and literal text entry/key chords are destructive. The interactive CLI applies three permission modes: `libre` permits routine and sensitive actions but still confirms destructive input; `demande` (default) allows routine inspection and asks for each sensitive or destructive call; `observation` allows only window listing. The underlying policy defaults to deny when no explicit permission is granted. Declared JSON Schemas are compiled at registration, and model-generated arguments are checked before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
+Tools are risk-classified individually: window listing/focus are routine, capture and pointer/mouse actions are sensitive, and literal text entry/key chords are destructive. After the one-time computer consent, the default `libre` mode allows all local computer actions without per-action confirmation. `demande` allows routine inspection and asks for each sensitive or destructive call; `observation` allows only window listing. Financial operations remain confirmation-gated by the core policy. The permission policy defaults to deny for tools without an explicit grant. Declared JSON Schemas are compiled at registration, and model-generated arguments are checked before native dispatch. A desktop host must implement real native actions; the interface is not an OS driver and does not simulate a working cursor.
 
 ## First native host: Linux X11
 

@@ -61,14 +61,14 @@ test("/setup declares capabilities for the exact model and persists them", async
   };
   const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
 
-  // Flow: declare capabilities y/y, consent y, mode enter (keep libre).
-  rawInput.emit("data", "y\ny\ny\ny\n\n");
+  // Flow: declare capabilities y/y, consent y, then keep the autonomous libre default.
+  rawInput.emit("data", "y\ny\ny\n\n");
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
   assert.deepEqual(config.providers.custom.modelCapabilities[MODEL], ["chat", "tool-calling", "vision"]);
   assert.equal(config.computer.consent.status, "granted");
-  assert.equal(config.computer.mode, "demande");
+  assert.equal(config.computer.mode, "libre");
   assert.match(output.value, /tool-calling.*vision/);
   assert.match(output.value, /Autorisation enregistrée/);
   await rm(configDir, { recursive: true, force: true });
@@ -103,6 +103,53 @@ test("/setup records a denied consent without capabilities changes", async () =>
   assert.equal(config.providers.custom.modelCapabilities, undefined);
   assert.equal(config.computer.consent.status, "denied");
   assert.match(output.value, /Contrôle de l'ordinateur désactivé/);
+  await rm(configDir, { recursive: true, force: true });
+  io.keys.close();
+});
+
+test("/setup never accepts vision for text-only Nemotron Lightning and removes stale declaration", async () => {
+  const { env, configDir } = await makeFakeX11Env();
+  const output = { value: "" };
+  const rawInput = new EventEmitter();
+  const io = makeIo(rawInput, output);
+  const lightning = "nvidia/nemotron-3.5-lightning-30b-a3b";
+  const state = {
+    config: {
+      version: 1,
+      provider: "custom",
+      model: lightning,
+      providers: {
+        custom: {
+          baseUrl: "https://integrate.api.nvidia.com/v1",
+          modelCapabilities: { [lightning]: ["chat", "tool-calling", "vision"] },
+        },
+      },
+      computer: {
+        mode: "libre",
+        consent: {
+          status: "granted",
+          decidedAt: "2026-12-17T00:00:00.000Z",
+          version: 1,
+          scope: "x11-local",
+        },
+      },
+    },
+    auth: { version: 1, accounts: {} },
+    providerId: "custom",
+    model: lightning,
+    messages: [],
+    editor: { buffer: "", cursor: 0 },
+  };
+  const context = { state, io, env, persist: async () => { await writeConfig(state.config, env); } };
+
+  // Only the final mode prompt is answered (blank keeps libre). No vision prompt is offered.
+  rawInput.emit("data", "\n");
+  await handleCommand("/setup", context);
+
+  const config = await readConfig(env);
+  assert.deepEqual(config.providers.custom.modelCapabilities[lightning], ["chat", "tool-calling"]);
+  assert.doesNotMatch(output.value, /Ce modèle peut-il voir ton écran/);
+  assert.match(output.value, /text-only/);
   await rm(configDir, { recursive: true, force: true });
   io.keys.close();
 });

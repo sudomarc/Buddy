@@ -13,6 +13,16 @@ test('permission policy defaults to deny and gates elevated risk', () => {
   policy.set({ toolName: 'read_file', mode: 'allow' });
   assert.equal(policy.evaluate('read_file', 'routine').allowed, true);
   assert.equal(policy.evaluate('read_file', 'destructive').requiresConfirmation, true);
+  policy.set({ toolName: 'delete_file', mode: 'allow', maxAutoApprovedRisk: 'destructive' });
+  assert.equal(policy.evaluate('delete_file', 'destructive').requiresConfirmation, true);
+  policy.set({
+    toolName: 'computer_type_text',
+    mode: 'allow',
+    maxAutoApprovedRisk: 'destructive',
+    allowDestructive: true,
+  });
+  assert.equal(policy.evaluate('computer_type_text', 'destructive').allowed, true);
+  assert.equal(policy.evaluate('computer_type_text', 'destructive').requiresConfirmation, false);
   policy.set({ toolName: 'pay_invoice', mode: 'allow', maxAutoApprovedRisk: 'financial' });
   assert.equal(policy.evaluate('pay_invoice', 'financial').requiresConfirmation, true);
   policy.set({ toolName: 'send_email', mode: 'ask' });
