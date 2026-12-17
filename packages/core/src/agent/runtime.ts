@@ -5,6 +5,13 @@ import { ToolRegistry } from "../tools/types.js";
 import type { ToolContext } from "../tools/types.js";
 import { RecoveryManager, createRecoveryManager } from "./recovery/index.js";
 import type { ConfirmationUI, ConfirmationContext, ConfirmationRiskLevel } from "./confirmation/index.js";
+import {
+  buildVerificationReport,
+  classifyToolOutcome,
+  failedToolOutcome,
+  type ToolOutcomeEvidence,
+  type VerificationReport,
+} from "./verification.js";
 
 /** Progress events emitted while an agent run is in flight. */
 export type AgentRunEvent =
@@ -12,7 +19,7 @@ export type AgentRunEvent =
   | { type: "text-delta"; text: string }
   | { type: "tool-call"; name: string; arguments: Record<string, unknown> }
   | { type: "tool-result"; name: string; content: string }
-  | { type: "final"; message: ChatMessage; steps: number; usage?: { inputTokens?: number; outputTokens?: number } };
+  | { type: "final"; message: ChatMessage; steps: number; verification: VerificationReport; usage?: { inputTokens?: number; outputTokens?: number } };
 
 export interface ToolApprovalRequest {
   toolName: string;
@@ -41,6 +48,12 @@ export interface AgentRunResult {
   message: ChatMessage;
   messages: ChatMessage[];
   steps: number;
+  /**
+   * Evidence-based verdict for this run. Model text alone is never proof:
+   * without verified tool outcomes the status is "unverified", and any
+   * failed tool outcome makes it "failed" even if the model claims success.
+   */
+  verification: VerificationReport;
 }
 
 export class ToolApprovalRequiredError extends Error {
@@ -97,6 +110,7 @@ export class AgentRuntime {
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     };
 
+    const evidence: ToolOutcomeEvidence[] = [];
     let latestCaptureStep: number | undefined;
     let latestCaptureAt: number | undefined;
     const computerActions = new Set([
@@ -147,16 +161,19 @@ export class AgentRuntime {
         messages.push(response.message);
         const calls = response.message.toolCalls ?? [];
         if (calls.length === 0) {
+          const verification = buildVerificationReport(evidence);
           emit?.({
             type: "final",
             message: response.message,
             steps: step,
+            verification,
             ...(response.usage ? { usage: response.usage } : {}),
           });
           return {
             message: response.message,
             messages: redactRetainedScreenshotImages(messages),
             steps: step,
+            verification,
           };
         }
 
@@ -180,6 +197,12 @@ export class AgentRuntime {
               const blockedResult = JSON.stringify({
                 error: "Computer action denied: capture a fresh screenshot in a previous model step first.",
                 action: call.name,
+              });
+              evidence.push({
+                tool: call.name,
+                step,
+                status: "failed",
+                detail: "blocked: no fresh screenshot observation",
               });
               messages.push({ role: "tool", toolCallId: call.id, content: blockedResult });
               emit?.({ type: "tool-result", name: call.name, content: blockedResult });
@@ -245,6 +268,7 @@ export class AgentRuntime {
           try {
             emit?.({ type: "tool-call", name: call.name, arguments: redactSensitiveToolArguments(call.name, argumentsForExecution) });
             const result = await tool.execute(argumentsForExecution, context);
+            evidence.push(classifyToolOutcome(call.name, step, result));
 
             // Update operation on success
             await this.recoveryManager.updateOperation(operationId, {
@@ -286,7 +310,18 @@ export class AgentRuntime {
               status: "failed",
               error: error instanceof Error ? error.message : String(error),
             });
-            throw error;
+            if (options.signal?.aborted) throw error;
+            // A tool failure is evidence, not a silent abort: record it,
+            // tell the model exactly what failed, and let the run finish
+            // with a failed verification report instead of a false success.
+            const outcome = failedToolOutcome(call.name, step, error);
+            evidence.push(outcome);
+            const failureResult = JSON.stringify({
+              error: `Tool '${call.name}' failed: ${outcome.detail}`,
+              action: call.name,
+            });
+            messages.push({ role: "tool", toolCallId: call.id, content: failureResult });
+            emit?.({ type: "tool-result", name: call.name, content: failureResult });
           } finally {
             // Remove from active operations
             const idx = activeOperationIds.indexOf(operationId);
