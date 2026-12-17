@@ -14,6 +14,7 @@ import {
   doctorHelp,
   generalHelp,
   modelsHelp,
+  localAiHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -22,7 +23,8 @@ import {
 } from "./output.js";
 import { runAuthList, runAuthLogin, runAuthLogout } from "./auth.js";
 import { listProviders } from "./config/active.js";
-import { readConfig } from "./config/store.js";
+import { readConfig, writeConfig } from "./config/store.js";
+import { installAndStartLocalAi, getLocalAiStatus, installLocalAiProviderConfig, startLocalAiServer, stopLocalAiServer } from "./local-ai.js";
 import { validateEnvName } from "./runtime.js";
 import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
@@ -104,6 +106,7 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       const apiKeyEnv = optionalValue(args, "api-key-env");
       if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
       const provider = optionalValue(args, "provider");
+      await ensureLocalAiProvider(provider);
       return runModels({
         ...(baseUrl === undefined ? {} : { baseUrl }),
         ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
@@ -111,6 +114,13 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
         json: args.switches.has("json"),
         signal,
       });
+    }
+    case "local-ai": {
+      if (helpRequested) {
+        writeOut(localAiHelp());
+        return 0;
+      }
+      return dispatchLocalAi(rest);
     }
     case "run": {
       if (helpRequested) {
@@ -126,6 +136,7 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       const baseUrl = optionalValue(args, "base-url");
       const model = optionalValue(args, "model");
       const provider = optionalValue(args, "provider");
+      await ensureLocalAiProvider(provider);
       const apiKeyEnv = optionalValue(args, "api-key-env");
       if (apiKeyEnv !== undefined) validateEnvName(apiKeyEnv);
       const rawMaxSteps = optionalValue(args, "max-steps");
@@ -147,6 +158,60 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
     default:
       throw new UsageError(`Unknown command '${command}'.`);
   }
+}
+
+
+
+async function ensureLocalAiProvider(providerId?: string): Promise<void> {
+  const activeProvider = providerId ?? (await readConfig(process.env)).provider;
+  if (activeProvider === "buddy-local") {
+    writeErr("Starting the managed BUDDY Local AI server...");
+    await startLocalAiServer(process.env);
+  }
+}
+
+async function dispatchLocalAi(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "status";
+  if (rest.length > 1) throw new UsageError("local-ai accepts one action: setup, status, start or stop.");
+  if (action === "setup") {
+    writeOut("BUDDY will download llama.cpp and the Qwen3-VL 2B model into your user data directory. No system packages or sudo are required.");
+    const result = await installAndStartLocalAi(process.env, (progress) => {
+      const percentage = progress.total && progress.downloaded !== undefined
+        ? " " + Math.floor(progress.downloaded / progress.total * 100) + "%"
+        : "";
+      writeErr(progress.stage + percentage);
+    });
+    const config = await readConfig(process.env);
+    await writeConfig(await installLocalAiProviderConfig(config, result.modelId, result.capabilities), process.env);
+    writeOut("Local AI is ready. Provider: buddy-local. Model: " + result.modelId);
+    writeOut("Verified capabilities: " + result.capabilities.join(", "));
+    return 0;
+  }
+  if (action === "status") {
+    const status = await getLocalAiStatus(process.env);
+    writeOut([
+      "Supported: " + status.supported,
+      "Installed: " + status.installed,
+      "Running: " + status.running,
+      "Model files: " + status.modelInstalled,
+      "Model: " + (status.modelId ?? "not configured"),
+      "Capabilities: " + (status.capabilities.join(", ") || "not verified"),
+      "Data: " + status.dataDirectory,
+      ...(status.reason ? ["Reason: " + status.reason] : []),
+    ].join("\n"));
+    return 0;
+  }
+  if (action === "start") {
+    await startLocalAiServer(process.env);
+    writeOut("BUDDY Local AI server is running at http://127.0.0.1:9931/v1.");
+    return 0;
+  }
+  if (action === "stop") {
+    const stopped = await stopLocalAiServer(process.env);
+    writeOut(stopped ? "BUDDY Local AI server stopped." : "No managed BUDDY Local AI server was running.");
+    return 0;
+  }
+  throw new UsageError("Unknown local-ai action '" + action + "'. Use setup, status, start or stop.");
 }
 
 async function dispatchAuth(rest: readonly string[]): Promise<number> {
