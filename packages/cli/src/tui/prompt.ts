@@ -85,6 +85,24 @@ export async function readSecret(label: string, options: PromptOptions): Promise
 }
 
 /** Ask the user to approve one exact tool call. No approval is remembered. */
+export const COMPUTER_CONSENT_PROMPT = [
+  "BUDDY peut contrôler cet ordinateur (session X11 locale) pour vous aider.",
+  "",
+  "Si vous acceptez : BUDDY pourra voir l’écran (captures), déplacer la souris, cliquer, faire défiler, saisir du texte et utiliser le clavier dans la fenêtre active. Les captures d’écran peuvent être envoyées au modèle IA configuré pour analyse. Les actions sensibles ou destructrices demanderont une confirmation avant exécution. Les actions seront journalisées localement (sans mots de passe ni texte saisi en clair).",
+  "",
+  "Vous pourrez arrêter immédiatement avec /stop ou Ctrl+K (et le bouton Stop). Refus = aucun contrôle de l’ordinateur.",
+  "",
+  "Autoriser le contrôle de l’ordinateur maintenant ? [y/N] (réponse enregistrée, ne sera pas redemandée)",
+].join("\n");
+
+export async function promptComputerConsent(options: PromptOptions): Promise<boolean> {
+  if (!options.interactive || !options.keys) return false;
+  options.output.write("\n" + options.styler.forest("Contrôle ordinateur (X11)") + "\n");
+  options.output.write(options.styler.muted(COMPUTER_CONSENT_PROMPT) + "\n");
+  const answer = await promptText("Votre choix [y/N]:", options);
+  return answer?.toLowerCase() === "y";
+}
+
 export async function promptToolApproval(
   toolName: string,
   arguments_: Record<string, unknown>,
