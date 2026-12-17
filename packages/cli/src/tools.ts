@@ -26,7 +26,7 @@ export interface CreateToolsOptions {
   enableFilesystem?: boolean;
   /** Native computer controller. Exposed only after explicit model-capability opt-in. */
   computerController?: ComputerController;
-  /** Permission mode for computer tools. Defaults to "demande". */
+  /** Permission mode for computer tools. Defaults to the configured autonomous "libre" mode. */
   computerMode?: ComputerMode;
   /** Directories BUDDY may inspect and modify. Defaults to the current working directory only. */
   allowedRoots?: string[];
