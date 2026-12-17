@@ -444,9 +444,9 @@ async function offerCapabilitySetup(
   if (support.ok) return;
 
   io.output.write(
-    `${io.styler.danger(`Ce modèle ne peut pas encore contrôler l'ordinateur avec BUDDY.`)}\n`,
+    `${io.styler.danger(`Ce modèle ne contrôle pas l'ordinateur avec BUDDY.`)}\n`
+    + `${io.styler.muted("Lance /setup pour déclarer ses capacités, si tu sais qu'il peut exécuter des actions et voir l'écran.")}\n`,
   );
-  await declareCapabilities(context, provider, modelId, support);
 }
 
 async function runSetup(context: CommandContext): Promise<void> {
