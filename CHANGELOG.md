@@ -3,6 +3,13 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.1 — 2026-12-17
+
+- **Auto computer control (X11, opt-in consent):** the interactive TUI detects a local X11 host and, on first launch only, asks for explicit consent before enabling native computer control. The decision is stored in config (`computer.consent`) and is not asked again.
+- **Safe defaults:** after consent, computer mode defaults to `demande` (routine actions allowed by policy where safe; sensitive/destructive actions require explicit per-action confirmation). Destructive/financial actions remain confirmation-gated by policy.
+- **Model capability gate:** computer tools are exposed only when the active model is explicitly declared with `vision` and `tool-calling`; BUDDY shows a clear actionable message when capabilities are missing.
+- **Emergency stop:** added `Ctrl+K` global stop shortcut (same latch/abort behavior as `/stop`), with resume via `/resume`; actions/decisions/stop/consent are journaled locally without logging secrets or typed text.
+
 ## 0.7.0 — 2026-12-16
 
 - **Guarded computer control in the interactive CLI (Linux X11):** adds window
