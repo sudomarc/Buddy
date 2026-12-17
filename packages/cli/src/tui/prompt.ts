@@ -88,7 +88,7 @@ export async function readSecret(label: string, options: PromptOptions): Promise
 export const COMPUTER_CONSENT_PROMPT = [
   "BUDDY peut contrôler cet ordinateur (session X11 locale) pour vous aider.",
   "",
-  "Si vous acceptez : BUDDY pourra voir l’écran (captures), déplacer la souris, cliquer, faire défiler, saisir du texte et utiliser le clavier dans la fenêtre active. Les captures d’écran peuvent être envoyées au modèle IA configuré pour analyse. Les actions sensibles ou destructrices demanderont une confirmation avant exécution. Les actions seront journalisées localement (sans mots de passe ni texte saisi en clair).",
+  "Si vous acceptez : BUDDY pourra voir l’écran (captures), déplacer la souris, cliquer, faire défiler, saisir du texte et utiliser le clavier dans la fenêtre active. Les captures d’écran peuvent être envoyées au modèle IA configuré pour analyse. Le mode libre exécute les actions de l’ordinateur sans confirmation action par action ; le mode demande sollicite une validation avant les actions sensibles ou destructrices. Les actions sont journalisées localement (sans stocker le texte saisi ni les touches en clair).",
   "",
   "Vous pourrez arrêter immédiatement avec /stop ou Ctrl+K (et le bouton Stop). Refus = aucun contrôle de l’ordinateur.",
   "",
