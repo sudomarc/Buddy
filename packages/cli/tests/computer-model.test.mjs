@@ -55,9 +55,9 @@ test("known text-only Nemotron Lightning cannot be declared vision-capable", () 
 
 test("support issue message is explicit and actionable", () => {
   const msg = formatComputerModelSupportIssue("openai", "gpt-4o-mini", ["vision", "tool-calling"]);
-  assert.match(msg, /gpt-4o-mini/);
+  assert.match(msg, /openai\/gpt-4o-mini/);
   assert.match(msg, /vision/);
   assert.match(msg, /tool-calling/);
   assert.match(msg, /modelCapabilities/);
-  assert.match(msg, /ne contrôlera pas l.ordinateur/i);
+  assert.match(msg, /ne contrôlera pas l'ordinateur/);
 });

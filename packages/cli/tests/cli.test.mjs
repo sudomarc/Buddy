@@ -4,8 +4,15 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'main.js');
+
+/** Each run gets its own data dir so tests never touch the developer's ~/.buddy. */
+function isolatedDataEnv() {
+  return { BUDDY_DATA_DIR: mkdtempSync(join(tmpdir(), 'buddy-cli-test-')) };
+}
 
 function runCli(args, env = {}) {
   return new Promise((resolve) => {
@@ -160,7 +167,7 @@ test('run completes an OpenAI-compatible tool-calling loop', async () => {
       '--model', 'test-model',
       '--system', 'Be concise.',
       'What time is it?',
-    ]);
+    ], isolatedDataEnv());
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /The tool returned the current time\./);
     assert.equal(provider.requests.length, 2);
@@ -178,7 +185,7 @@ test('run surfaces provider failures without a stack trace by default', async ()
   try {
     const result = await runCli([
       'run', '--base-url', provider.baseUrl, '--model', 'test-model', 'hello',
-    ]);
+    ], isolatedDataEnv());
     assert.equal(result.code, 1);
     assert.match(result.stderr, /invalid api key/);
     assert.equal(result.stderr.includes('    at '), false);
