@@ -112,6 +112,10 @@ jobs:
             git add package.json package-lock.json packages/*/package.json
             git commit -m "release: bump version to $new_version"
             tag="v${new_version}"
+            if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "Version $tag was already released concurrently; refusing to overwrite it."
+              exit 0
+            fi
             git tag -a "$tag" -m "BUDDY $new_version"
             git push origin HEAD:main "$tag"
             echo "Bumped version to $new_version and created tag $tag."
