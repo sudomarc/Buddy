@@ -27,6 +27,8 @@ export interface ComputerConsent {
 
 export interface BuddyConfig {
   version: 1;
+  /** Global permission posture for filesystem, shell and web capabilities. */
+  autonomy?: "autonome" | "demande";
   /** Identifier of the active provider. */
   provider?: string;
   /** Model identifier of the active model, without a provider prefix. */
@@ -151,6 +153,12 @@ function validateConfig(value: unknown, path: string): BuddyConfig {
   if (version !== 1) throw new ConfigError(`'${path}' has an unsupported version '${String(version)}'.`);
 
   const config: BuddyConfig = { version: 1 };
+  if (value.autonomy !== undefined) {
+    if (value.autonomy !== "autonome" && value.autonomy !== "demande") {
+      throw new ConfigError(`'${path}' has an invalid 'autonomy' value; use autonome or demande.`);
+    }
+    config.autonomy = value.autonomy;
+  }
   if (value.provider !== undefined) {
     if (typeof value.provider !== "string" || value.provider.trim().length === 0) {
       throw new ConfigError(`'${path}' has an invalid 'provider' value.`);

@@ -12,6 +12,7 @@ import { COMPUTER_TOOL_RISK, DEFAULT_COMPUTER_MODE, applyComputerMode, type Comp
 import { runShellCommand } from "./capabilities/shell.js";
 import { fetchWebText } from "./capabilities/web.js";
 import { recordAuditedOutcome, type JournalLike } from "./tool-journal.js";
+import { isCatastrophicShellCommand } from "./autonomy.js";
 
 const filesystemToolNames = ["fs_read", "fs_list", "fs_stat", "fs_search"] as const;
 const mutationToolNames = ["fs_write", "fs_delete"] as const;
@@ -334,6 +335,9 @@ export function createTools(options: CreateToolsOptions = {}): { tools: ToolRegi
       const command = typeof arguments_.command === "string" ? arguments_.command : "";
       if (command.length === 0 || command.length > 4096 || command.includes("\u0000")) {
         throw new TypeError("command must be a non-empty string of at most 4096 characters without NUL bytes.");
+      }
+      if (isCatastrophicShellCommand(command)) {
+        throw new Error("This shell command is blocked by BUDDY's hard safety denylist.");
       }
       try {
         const requestedCwd = typeof arguments_.cwd === "string" ? arguments_.cwd : ".";

@@ -11,6 +11,7 @@ import type { ProviderDefinition } from "../config/catalog.js";
 import { createTools } from "../tools.js";
 import type { ComputerMode } from "../computer/mode.js";
 import type { ComputerActionLog } from "../computer/guard.js";
+import type { Autonomy } from "../autonomy.js";
 
 export interface AgentTurnInput {
   provider: ProviderDefinition;
@@ -28,6 +29,7 @@ export interface AgentTurnInput {
   computerMode?: ComputerMode;
   /** Local JSONL journal for approved capability actions. */
   actionJournal?: ComputerActionLog;
+  autonomy?: Autonomy;
 }
 
 export interface AgentTurnResult {
@@ -57,6 +59,11 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     ...(input.actionJournal === undefined ? {} : { journal: input.actionJournal }),
     ...(computerEnabled ? { computerController: input.computerController, computerMode: input.computerMode } : {}),
   });
+  if (input.autonomy === "autonome") {
+    for (const toolName of ["fs_read", "fs_list", "fs_stat", "fs_search", "fs_write", "fs_delete", "shell_run", "web_fetch"]) {
+      policy.set({ toolName, mode: "allow", allowDestructive: true, maxAutoApprovedRisk: "destructive" });
+    }
+  }
   const runtime = new AgentRuntime(provider, tools, policy, 8);
   return runtime.run({
     userId: "local-tui",
