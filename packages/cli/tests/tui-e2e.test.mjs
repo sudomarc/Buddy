@@ -86,6 +86,7 @@ process.exit(2);
     directory,
     env: {
       BUDDY_CONFIG_DIR: directory,
+      BUDDY_DATA_DIR: join(directory, 'data'),
       PATH: bin + (process.env.PATH ? ':' + process.env.PATH : ''),
       BUDDY_FAKE_SECRET_STORE: storePath,
     },
