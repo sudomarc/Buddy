@@ -4,7 +4,7 @@ import { emptyAuthStore, loadVaultAuth, openCredentialVault } from "../config/va
 import { resolveProviderDefinition } from "../config/active.js";
 import { resolveCredential } from "../config/credentials.js";
 import { createStyler, detectColorDepth, detectTheme, terminalWidth, truncate, visibleWidth } from "./ansi.js";
-import { handleCommand, type CommandContext, type TerminalIo } from "./commands.js";
+import { handleCommand, offerLocalAiOnFirstRun, startConfiguredLocalAi, type CommandContext, type TerminalIo } from "./commands.js";
 import { applyEditorKey, commitHistory, createEditorState, type EditorState } from "./editor.js";
 import { KeyReader, type RawInput } from "./keys.js";
 import { createTerminalIo } from "./io.js";
@@ -98,6 +98,8 @@ export async function runTui(options: TuiOptions): Promise<number> {
     output.write("\n" + styler.danger("Computer control stopped.") + " " + styler.muted("Use /resume to re-enable it.") + "\n");
   });
   try {
+    await startConfiguredLocalAi(context);
+    await offerLocalAiOnFirstRun(context);
     const host = detectX11ComputerHost(env);
     if (isWaylandSession(env)) {
       output.write(styler.muted("Native computer control is disabled in Wayland; this adapter requires X11.") + "\n");

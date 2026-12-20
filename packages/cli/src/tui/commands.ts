@@ -14,6 +14,7 @@ import { applyComputerConsentDecision, isComputerConsentGranted } from "../compu
 import { detectX11ComputerHost, isWaylandSession } from "../computer/detect.js";
 import { getComputerModelSupport, type ComputerModelSupport } from "../computer/model.js";
 import { applyModelCapabilities, mergeDeclaredCapabilities } from "../config/capabilities.js";
+import { detectLocalAiHardware, getLocalAiStatus, hasLocalAiSetupBeenOffered, installAndStartLocalAi, installLocalAiProviderConfig, markLocalAiSetupOffered, startLocalAiServer, stopLocalAiServer } from "../local-ai.js";
 
 export interface TerminalIo {
   input: RawInput;
@@ -69,6 +70,7 @@ export const COMMAND_HELP: Array<{ command: string; description: string }> = [
   { command: "/session", description: "Show the session details" },
   { command: "/clear", description: "Clear the conversation" },
   { command: "/setup", description: "Configure model capabilities, computer consent and mode interactively" },
+  { command: "/local-ai [setup|status|start|stop]", description: "Install and manage the local llama.cpp model" },
   { command: "/computer [mode]", description: "Show or set computer control mode: libre, demande, observation" },
   { command: "/stop", description: "Emergency stop: halt computer control and the running turn" },
   { command: "/resume", description: "Re-enable computer control after /stop" },
@@ -119,6 +121,9 @@ export async function handleCommand(line: string, context: CommandContext): Prom
       return "continue";
     case "/setup":
       await runSetup(context);
+      return "continue";
+    case "/local-ai":
+      await runLocalAiCommand(context, argument);
       return "continue";
     case "/computer":
       await setComputerMode(context, argument);
@@ -539,6 +544,142 @@ async function runSetup(context: CommandContext): Promise<void> {
   }
   if (isComputerConsentGranted(state.config) && context.computer === undefined) {
     io.output.write(`${io.styler.muted("Redémarre BUDDY si le contrôle de l'ordinateur n'était pas actif dans cette session.")}\n`);
+  }
+}
+
+
+async function runLocalAiCommand(context: CommandContext, argument: string): Promise<void> {
+  const { io, state, env } = context;
+  const action = argument.trim() || "status";
+  if (action === "status") {
+    const status = await getLocalAiStatus(env);
+    io.output.write(
+      io.styler.forest("Local AI") + "\n"
+      + "  supported  " + (status.supported ? "yes" : "no") + "\n"
+      + "  installed  " + (status.installed ? "yes" : "no") + "\n"
+      + "  running    " + (status.running ? "yes" : "no") + "\n"
+      + "  model      " + (status.modelId ?? "not configured") + "\n"
+      + "  capability " + (status.capabilities.join(", ") || "not verified") + "\n"
+      + "  data       " + status.dataDirectory + "\n"
+      + (status.reason ? "  reason     " + status.reason + "\n" : ""),
+    );
+    return;
+  }
+  if (action === "setup") {
+    const hardware = detectLocalAiHardware(env);
+    if (!hardware.supported) {
+      io.output.write(io.styler.danger(hardware.reason ?? "This device is not supported for the bundled local model.") + "\n");
+      return;
+    }
+    if (!io.interactive || !io.keys) {
+      io.output.write(io.styler.danger("Local AI setup requires an interactive terminal. Run buddy local-ai setup instead.\n"));
+      return;
+    }
+    const answer = await promptText(
+      "Download the CPU runtime and about 1.6 GB of Qwen3-VL model files? [y/N]",
+      io,
+    );
+    if (!isYes(answer)) {
+      io.output.write(io.styler.muted("Installation cancelled. No files were downloaded.\n"));
+      return;
+    }
+    try {
+      const result = await installAndStartLocalAi(env, (progress) => {
+        const percentage = progress.total && progress.downloaded !== undefined
+          ? " " + Math.floor(progress.downloaded / progress.total * 100) + "%"
+          : "";
+        io.output.write(io.styler.muted(progress.stage + percentage) + "\n");
+      });
+      state.config = await installLocalAiProviderConfig(state.config, result.modelId, result.capabilities);
+      state.providerId = "buddy-local";
+      state.model = result.modelId;
+      await context.persist();
+      io.output.write(io.styler.mineral("Local model installed and configured.") + "\n");
+      io.output.write("Verified capabilities: " + result.capabilities.join(", ") + "\n");
+      if (!result.capabilities.includes("tool-calling") || !result.capabilities.includes("vision")) {
+        io.output.write(io.styler.muted("Chat is available, but full computer control is not enabled because both tool-calling and vision were not verified.\n"));
+      }
+    } catch (error) {
+      io.output.write(io.styler.danger("Local AI setup failed: " + (error instanceof Error ? error.message : String(error)) + "\n"));
+    }
+    return;
+  }
+  if (action === "start") {
+    try {
+      await startLocalAiServer(env);
+      io.output.write(io.styler.mineral("Local AI server running at http://127.0.0.1:9931/v1.\n"));
+    } catch (error) {
+      io.output.write(io.styler.danger("Could not start local AI: " + (error instanceof Error ? error.message : String(error)) + "\n"));
+    }
+    return;
+  }
+  if (action === "stop") {
+    try {
+      const stopped = await stopLocalAiServer(env);
+      io.output.write(io.styler.muted(stopped ? "Local AI server stopped.\n" : "No managed local AI server was running.\n"));
+    } catch (error) {
+      io.output.write(io.styler.danger("Could not stop local AI: " + (error instanceof Error ? error.message : String(error)) + "\n"));
+    }
+    return;
+  }
+  io.output.write(io.styler.muted("Usage: /local-ai [setup|status|start|stop]\n"));
+}
+
+/** Offer the local model only for a genuinely unconfigured first-run profile. */
+export async function offerLocalAiOnFirstRun(context: CommandContext): Promise<void> {
+  const { io, state, env } = context;
+  if (!io.interactive || !io.keys || state.providerId || state.model || state.config.provider || state.config.model) return;
+  if (Object.keys(state.config.providers ?? {}).length > 0) return;
+  if (await hasLocalAiSetupBeenOffered(env)) return;
+  const hardware = detectLocalAiHardware(env);
+  if (!hardware.supported) return;
+  const existing = await getLocalAiStatus(env);
+  if (existing.installed) {
+    io.output.write(io.styler.muted("A local BUDDY model is already installed. Run /local-ai status to inspect it.\n"));
+    await markLocalAiSetupOffered(env);
+    return;
+  }
+  io.output.write(
+    "\n" + io.styler.forest("Local AI — first launch") + "\n"
+    + "BUDDY can install llama.cpp and Qwen3-VL 2B locally (about 1.6 GB of model files).\n"
+    + "Everything is stored in your user data directory. No sudo, no system packages and no API key.\n"
+    + "The model server listens only on 127.0.0.1. Downloads are verified with SHA-256.\n"
+    + "This is optional; you can keep using any other provider later.\n",
+  );
+  await markLocalAiSetupOffered(env);
+  const answer = await promptText("Install and configure local AI now? [y/N]", io);
+  if (!isYes(answer)) {
+    io.output.write(io.styler.muted("Skipped. Run /local-ai setup at any time.\n"));
+    return;
+  }
+  try {
+    const result = await installAndStartLocalAi(env, (progress) => {
+      const percentage = progress.total && progress.downloaded !== undefined
+        ? " " + Math.floor(progress.downloaded / progress.total * 100) + "%"
+        : "";
+      io.output.write(io.styler.muted(progress.stage + percentage) + "\n");
+    });
+    state.config = await installLocalAiProviderConfig(state.config, result.modelId, result.capabilities);
+    state.providerId = "buddy-local";
+    state.model = result.modelId;
+    await context.persist();
+    io.output.write(io.styler.mineral("Local model installed, tested and selected.\n"));
+    io.output.write("Verified capabilities: " + result.capabilities.join(", ") + "\n");
+  } catch (error) {
+    io.output.write(io.styler.danger("Local AI installation failed: " + (error instanceof Error ? error.message : String(error)) + "\n"));
+    io.output.write(io.styler.muted("You can retry with /local-ai setup.\n"));
+  }
+}
+
+/** Restart the managed server when this profile selected BUDDY's local provider. */
+export async function startConfiguredLocalAi(context: CommandContext): Promise<void> {
+  if (context.state.providerId !== "buddy-local" && context.state.config.provider !== "buddy-local") return;
+  try {
+    await startLocalAiServer(context.env);
+    context.io.output.write(context.io.styler.mineral("BUDDY Local AI server ready.\n"));
+  } catch (error) {
+    context.io.output.write(context.io.styler.danger("BUDDY Local AI is unavailable: " + (error instanceof Error ? error.message : String(error)) + "\n"));
+    context.io.output.write(context.io.styler.muted("Run /local-ai setup or /local-ai start after fixing the issue.\n"));
   }
 }
 

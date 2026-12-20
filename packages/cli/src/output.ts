@@ -20,6 +20,7 @@ Commands:
   auth       Store, list and remove provider credentials
   providers  List the providers you can use
   models     List models exposed by a provider
+  local-ai   Install and manage the bundled local model
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -61,6 +62,7 @@ Commands inside the interface:
   /key                   Show which credential is active (never the key)
   /session               Show the session details
   /clear                 Clear the conversation
+  /local-ai              Install and manage the local llama.cpp model
   /help                  Show the command list
   /quit                  Leave BUDDY
 
@@ -155,4 +157,24 @@ export function demoHelp(): string {
 
 Runs the agent/tool loop with a deterministic local provider and the built-in
 get_time tool. It makes no network requests and needs no API key.`;
+}
+
+export function localAiHelp(): string {
+  return [
+    "Usage:",
+    "  buddy local-ai setup",
+    "  buddy local-ai status",
+    "  buddy local-ai start",
+    "  buddy local-ai stop",
+    "",
+    "Installs the CPU llama.cpp runtime and the Qwen3-VL 2B GGUF model in the",
+    "user data directory, configures the local OpenAI-compatible provider and",
+    "starts it on 127.0.0.1:9931. Downloads are SHA-256 verified.",
+    "",
+    "Actions:",
+    "  setup   Download, verify, configure and start the local model",
+    "  status  Show the local runtime and model state",
+    "  start   Start the installed local model server",
+    "  stop    Stop only the server process managed by BUDDY",
+  ].join("\n");
 }

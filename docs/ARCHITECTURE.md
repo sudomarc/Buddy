@@ -12,6 +12,7 @@
 - cli: the `buddy` command-line surface. It wires the core provider, agent, tool registry and permission policy together. The interactive TUI exposes `get_time` and approved, scoped read-only filesystem tools; a guarded X11 computer/vision path is available only for explicitly configured vision + tool-calling models. Non-interactive `run` remains without these interactive-only tools. It runs `tui`, `auth`, `providers`, `models`, `doctor`, `demo`, `run`, `version` and `help`.
 - tui: the interactive terminal interface. It owns the conversational loop, a raw-mode line editor, arrow-key pickers, hidden key entry and the slash commands. Saved provider credentials are loaded from the native OS credential service into an ephemeral in-memory session store; they are never persisted by the TUI.
 - config: the CLI configuration layer. It owns the provider catalog, non-secret `config.json`, native credential-vault integration, one-time legacy `auth.json` migration and the credential resolution order.
+- local-ai: optional first-run and command-driven local model manager. It downloads a prebuilt CPU llama.cpp runtime and pinned Qwen3-VL GGUF files into the user data directory, verifies published SHA-256 digests, starts a loopback-only server, and records only capabilities that pass HTTP probes. See docs/LOCAL_AI.md.
 - packaging: Debian package metadata, self-contained binary build (Node SEA), APT repository generation, and the static product site. These are build/release boundaries, not runtime modules.
 
 ## Computer Engine boundary
