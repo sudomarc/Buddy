@@ -24,7 +24,7 @@ import {
 import { runAuthList, runAuthLogin, runAuthLogout } from "./auth.js";
 import { listProviders } from "./config/active.js";
 import { readConfig, writeConfig } from "./config/store.js";
-import { installAndStartLocalAi, getLocalAiStatus, installLocalAiProviderConfig, startLocalAiServer, stopLocalAiServer } from "./local-ai.js";
+import { installAndStartLocalAi, getLocalAiStatus, installLocalAiProviderConfig, startLocalAiServer, stopLocalAiServer, removeLocalAi } from "./local-ai.js";
 import { validateEnvName } from "./runtime.js";
 import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
@@ -172,7 +172,7 @@ async function ensureLocalAiProvider(providerId?: string): Promise<void> {
 
 async function dispatchLocalAi(rest: readonly string[]): Promise<number> {
   const action = rest[0] ?? "status";
-  if (rest.length > 1) throw new UsageError("local-ai accepts one action: setup, status, start or stop.");
+  if (rest.length > 1) throw new UsageError("local-ai accepts one action: setup, status, start, stop or remove.");
   if (action === "setup") {
     writeOut("BUDDY will download llama.cpp and the Qwen3-VL 2B model into your user data directory. No system packages or sudo are required.");
     const result = await installAndStartLocalAi(process.env, (progress) => {
@@ -209,6 +209,16 @@ async function dispatchLocalAi(rest: readonly string[]): Promise<number> {
   if (action === "stop") {
     const stopped = await stopLocalAiServer(process.env);
     writeOut(stopped ? "BUDDY Local AI server stopped." : "No managed BUDDY Local AI server was running.");
+    return 0;
+  }
+  if (action === "remove") {
+    const config = await readConfig(process.env);
+    await removeLocalAi(process.env);
+    if (config.provider === "buddy-local") {
+      const { provider: _provider, model: _model, ...fallback } = config;
+      await writeConfig(fallback, process.env);
+    }
+    writeOut("BUDDY Local AI files and configuration removed.");
     return 0;
   }
   throw new UsageError("Unknown local-ai action '" + action + "'. Use setup, status, start or stop.");

@@ -413,6 +413,11 @@ export async function stopLocalAiServer(env: NodeJS.ProcessEnv = process.env): P
   throw new Error("llama-server did not stop after SIGTERM. Inspect " + join(localAiDataDirectory(env), "llama-server.log") + ".");
 }
 
+export async function removeLocalAi(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  await stopLocalAiServer(env);
+  await rm(localAiDataDirectory(env), { recursive: true, force: true });
+}
+
 export async function installLocalAiProviderConfig(
   config: { version: 1; provider?: string; model?: string; providers?: Record<string, { baseUrl: string; label?: string; modelCapabilities?: Record<string, ModelCapability[]> }> },
   modelId: string,
