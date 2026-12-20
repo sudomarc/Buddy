@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ChatMessage, ChatProvider, ModelCapability, ProviderRequest } from "../providers/types.js";
+import { ProviderError, type ChatMessage, type ChatProvider, type ModelCapability, type ProviderRequest } from "../providers/types.js";
 import { PermissionPolicy, type ToolRisk } from "../security/policy.js";
 import { ToolRegistry } from "../tools/types.js";
 import { ToolArgumentValidationError } from "../tools/schema.js";
@@ -69,6 +69,12 @@ export class ToolApprovalDeniedError extends Error {
     super("User denied tool '" + toolName + "'.");
     this.name = "ToolApprovalDeniedError";
   }
+}
+
+function isTransientProviderError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const status = error instanceof ProviderError ? error.status : undefined;
+  return status === undefined || status >= 500 || /safety|screening|timeout|temporar/i.test(message);
 }
 
 export class AgentRuntime {
@@ -153,11 +159,24 @@ export class AgentRuntime {
 
         // Streaming is only used when the caller asked for events and the
         // provider actually implements it; capability support is never assumed.
-        const response = this.provider.stream && emit
-          ? await this.provider.stream(request, {
-              onTextDelta: (text) => emit({ type: "text-delta", text }),
-            })
-          : await this.provider.complete(request);
+        let response;
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            response = this.provider.stream && emit
+              ? await this.provider.stream(request, { onTextDelta: (text) => emit({ type: "text-delta", text }) })
+              : await this.provider.complete(request);
+            break;
+          } catch (error) {
+            lastError = error;
+            if (!isTransientProviderError(error) || attempt === 2) break;
+            await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+          }
+        }
+        if (!response) {
+          const detail = lastError instanceof Error ? lastError.message : String(lastError);
+          throw new Error(`Provider '${this.provider.id}' temporarily failed after retries: ${detail}. Retry or switch model/provider.`);
+        }
 
         messages.push(response.message);
         const calls = response.message.toolCalls ?? [];
@@ -218,7 +237,9 @@ export class AgentRuntime {
           if (call.name === "computer_capture_screen" && (!options.modelCapabilities?.includes("vision") || !options.modelCapabilities.includes("tool-calling"))) {
             throw new Error("Screen capture requires explicitly configured vision and tool-calling capabilities.");
           }
-          const argumentsForExecution = structuredClone(call.arguments);
+          const argumentsForExecution = call.name === "computer_capture_screen"
+            ? { ...(call.arguments.region === undefined ? {} : { region: call.arguments.region }) }
+            : structuredClone(call.arguments);
           if (decision.requiresConfirmation) {
             // Keep sensitive computer input out of UI metadata, callbacks and operation history.
             const safeArguments = redactSensitiveToolArguments(call.name, argumentsForExecution);
