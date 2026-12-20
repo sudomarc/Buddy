@@ -82,7 +82,6 @@ export function proposalsForSnapshot(snapshot: AnalyzeSnapshot): AnalyzeProposal
     proposals.push({ finding: "L'espace disque disponible est inférieur à 10 %.", risk: "Risque de panne ou de perte de données lors d'écritures.", action: "Identifier puis supprimer ou archiver les fichiers volumineux inutiles après validation." });
   }
   for (const service of snapshot.failedUserServices) proposals.push({ finding: `Le service utilisateur ${service} est en échec.`, risk: "Une fonction utilisateur peut être indisponible.", action: `Inspecter les journaux avec systemctl --user status ${service}; ne pas redémarrer automatiquement.` });
-  if ((snapshot.aptUpdates ?? 0) > 0) proposals.push({ finding: `${snapshot.aptUpdates} mise(s) à jour apt sont disponibles.`, risk: "Une mise à jour modifie le système et peut nécessiter un redémarrage.", action: "Examiner la liste puis lancer explicitement la mise à jour avec les privilèges appropriés." });
   if (snapshot.dirtyRepositories.length) proposals.push({ finding: `${snapshot.dirtyRepositories.length} dépôt(s) Git ont des changements non commités.`, risk: "Une action de nettoyage pourrait supprimer du travail.", action: "Examiner chaque diff et sauvegarder ou committer explicitement avant toute maintenance." });
   return proposals;
 }
