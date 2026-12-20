@@ -407,6 +407,7 @@ async function runTurn(
       onEvent,
       ...(reader === undefined ? {} : { enableFilesystem: true, actionJournal: toolLog }),
       ...(computerEnabled ? { computerController, computerMode: context.computer?.mode ?? DEFAULT_COMPUTER_MODE } : {}),
+      autonomy: state.config.autonomy,
       onToolApproval: async (request) => {
         const approved = await promptToolApproval(request.toolName, request.arguments, {
           input: io.input,
