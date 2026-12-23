@@ -45,7 +45,9 @@ test('safety screening failure retries once without the screenshot and continues
   const runtime = new AgentRuntime(provider, new ToolRegistry(), new PermissionPolicy());
   const result = await runtime.run({
     userId: 'test-user',
-    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    // Generic vision model: the known screening-broken Nemotron is covered
+    // by the proactive-withholding test below and never sends the image.
+    model: 'vision-model',
     messages: [
       { role: 'user', content: 'open firefox' },
       imageMessage(),

@@ -69,3 +69,14 @@ The feature is implemented in the source and exercised by automated tests, but t
 ## Platform strategy
 
 Implement one native desktop host first, then add the remaining desktop operating systems behind the same contract. Mobile applications can pair with and delegate to a reachable desktop, but must respect Android/iOS sandbox and background-execution rules.
+
+Measured 2026-12-23 across 14 NVIDIA models on the user's account
+(thinking off, 75 s timeout, 1366x768 PNG): no model processed a
+screenshot image that night (HTTP 503 safety screening, 400 multimodal
+disabled, 404 unavailable, or timeout). Fastest correct chat+tools:
+`nvidia/nemotron-3.5-super-vl-120b-a12b` (0.9 s / 1.0 s), then
+`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (0.8 s / 2.0 s, vision
+timeout). Buddy therefore works text+tools first on NVIDIA: captures
+stay local, window metadata goes as text, and the image is withheld for
+known screening-broken models. No local OCR is bundled; nothing is
+downloaded without explicit consent.
