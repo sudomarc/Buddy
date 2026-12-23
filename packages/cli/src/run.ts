@@ -9,6 +9,7 @@ import {
 import { resolveTarget } from "./resolve.js";
 import { writeOut, writeErr } from "./output.js";
 import { createTools } from "./tools.js";
+import { captureFromPrompt, memoryContextFor } from "./memory.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -45,6 +46,10 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
     throw new Error("No model was resolved for this run.");
   }
 
+  const env = options.env ?? process.env;
+  const captured = await captureFromPrompt(options.prompt, env).catch(() => undefined);
+  if (captured) writeErr(`Remembered: ${captured.content}`);
+  const memoryContext = await memoryContextFor(options.prompt, env);
   const { tools, policy } = createTools();
   const messages: ChatMessage[] = [];
   if (options.system !== undefined) {
@@ -54,6 +59,7 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
       messages.push({ role: "system", content: options.system });
     }
   }
+  if (memoryContext) messages.push({ role: "system", content: memoryContext });
   messages.push({ role: "user", content: options.prompt });
 
   // Create recovery manager with file-based persistence for CLI

@@ -3,7 +3,7 @@ import { View, Text, FlatList, TouchableOpacity, TextInput, Alert, StyleSheet, A
 import { Ionicons } from "@expo/vector-icons";
 import { useMemory } from "../context/MemoryContext";
 
-const categories = ["all", "preference", "fact", "goal", "project", "decision"] as const;
+const categories = ["all", "preference", "fact", "goal", "project", "decision", "person"] as const;
 type Category = typeof categories[number];
 
 interface MemoryScreenProps {
@@ -18,7 +18,7 @@ export function MemoryScreen({ navigation }: MemoryScreenProps) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingMemory, setEditingMemory] = useState<any>(null);
   const [formContent, setFormContent] = useState("");
-  const [formCategory, setFormCategory] = useState<"preference" | "fact" | "goal" | "project" | "decision">("preference");
+  const [formCategory, setFormCategory] = useState<"preference" | "fact" | "goal" | "project" | "decision" | "person">("preference");
   const [formSource, setFormSource] = useState("");
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export function MemoryScreen({ navigation }: MemoryScreenProps) {
           onChangeText={setSearchQuery}
         />
         <View style={styles.categoryFilters}>
-          {["all", ...["preference", "fact", "goal", "project", "decision"]].map(cat => (
+          {["all", ...["preference", "fact", "goal", "project", "decision", "person"]].map(cat => (
             <TouchableOpacity
               key={cat}
               style={[

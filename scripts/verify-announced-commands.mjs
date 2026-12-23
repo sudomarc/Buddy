@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -99,3 +99,6 @@ check("daemon --help", ["daemon", "--help"], (out) =>
 
 check("journal", ["journal"], (out) =>
   out.trim().length > 0 ? undefined : "journal printed nothing");
+
+check("memory profile", ["memory", "profile"], (out) =>
+  /memory/i.test(out) ? undefined : "memory profile printed nothing recognizable");

@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.16 — 2026-12-23
+
+- **Living memory (Palier 2):** `buddy memory add|list|search|correct|forget|export|import|profile` plus `buddy remember` / `buddy forget`, backed by the core AES-256-GCM encrypted store with the key in the vault. Categories include person/project/goal/preference. Search ranks by relevance (accent-insensitive). Conversation capture is framed ("retiens que…", "je préfère…") and journaled; only memories relevant to a prompt enter the model context, capped.
+
 ## 0.7.15 — 2026-12-23
 
 - **Presence (Palier 1):** `buddy daemon install --yes [--brief-time HH:MM]` installs a background daemon (systemd user service when available, supervised process otherwise) after one clear consent, revocable with `buddy daemon uninstall` or `buddy autonomy off`. The supervisor restarts the worker after a crash. `buddy status`, `buddy journal`, `buddy brief` and `buddy task add|list|done` are real commands; the daemon generates the morning brief at the configured time and journals every action with its proof.

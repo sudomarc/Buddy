@@ -1,4 +1,4 @@
-export type MemoryCategory = "preference" | "fact" | "goal" | "project" | "decision";
+export type MemoryCategory = "preference" | "fact" | "goal" | "project" | "decision" | "person";
 
 export interface MemoryRecord {
   id: string;

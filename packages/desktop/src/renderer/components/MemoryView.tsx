@@ -14,7 +14,7 @@ interface MemoryViewProps {
   userId: string;
 }
 
-const categories = ["preference", "fact", "goal", "project", "decision"] as const;
+const categories = ["preference", "fact", "goal", "project", "decision", "person"] as const;
 type Category = typeof categories[number];
 type FilterCategory = Category | "all";
 
