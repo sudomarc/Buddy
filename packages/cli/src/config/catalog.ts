@@ -127,10 +127,13 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     env: ["NVIDIA_API_KEY"],
     requiresKey: true,
     local: false,
-    note: "integrate.api.nvidia.com/v1",
+    note: "integrate.api.nvidia.com/v1 · fast GLM default, thinking off",
     protocol: "openai-compatible",
-    defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    // Fast multimodal default, measured 1.3-6s on a small prompt on
+    // 2026-12-23; the 120B Nemotron Super VL stays selectable via /model.
+    defaultModel: "z-ai/glm-5.3-flash",
     modelCapabilities: {
+      "z-ai/glm-5.3-flash": ["chat", "tool-calling", "vision"],
       "nvidia/nemotron-3.5-super-vl-120b-a12b": ["chat", "tool-calling", "vision"],
     },
   },

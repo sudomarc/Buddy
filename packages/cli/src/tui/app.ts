@@ -367,20 +367,50 @@ async function runTurn(
       atLineStart = true;
     }
   };
+  // Visible wait: elapsed seconds while the provider thinks, cleared on
+  // the first token/tool/notice. Silence is what made slow models feel dead.
+  let waitingTimer: ReturnType<typeof setInterval> | undefined;
+  let waitingSince = 0;
+  const clearWaiting = (): void => {
+    if (waitingTimer !== undefined) {
+      clearInterval(waitingTimer);
+      waitingTimer = undefined;
+      if (io.interactive) io.output.write("\r" + " ".repeat(64) + "\r");
+      atLineStart = true;
+    }
+  };
+  const startWaiting = (): void => {
+    if (!io.interactive || waitingTimer !== undefined) return;
+    waitingSince = Date.now();
+    const render = () => {
+      const seconds = Math.floor((Date.now() - waitingSince) / 1000);
+      io.output.write(`\r${io.styler.muted(`  ⏳ En attente du modèle… ${seconds}s (Ctrl+C pour annuler)`)}`);
+      atLineStart = false;
+    };
+    render();
+    waitingTimer = setInterval(render, 1000);
+  };
 
   const onEvent = (event: AgentRunEvent): void => {
+    if (event.type === "step-start") {
+      startWaiting();
+      return;
+    }
     if (event.type === "text-delta") {
+      clearWaiting();
       io.output.write(event.text);
       atLineStart = event.text.endsWith("\n");
       return;
     }
     if (event.type === "tool-call") {
+      clearWaiting();
       ensureLineStart();
       io.output.write(`${io.styler.accent("  ↳")} ${describeToolAction(event.name, event.arguments)}\n`);
       atLineStart = true;
       return;
     }
     if (event.type === "tool-result") {
+      clearWaiting();
       ensureLineStart();
       const summaries = summarizeToolResult(event.name, event.content);
       summaries.forEach((line, index) => {
@@ -391,6 +421,7 @@ async function runTurn(
       return;
     }
     if (event.type === "notice") {
+      clearWaiting();
       ensureLineStart();
       io.output.write(`${io.styler.danger("  ⚠")} ${event.text}\n`);
       atLineStart = true;
@@ -401,6 +432,7 @@ async function runTurn(
       return;
     }
     if (event.type === "final") {
+      clearWaiting();
       ensureLineStart();
       const usage = env.BUDDY_SHOW_USAGE === "1" && event.usage
         ? ` · ${event.usage.inputTokens ?? 0} in / ${event.usage.outputTokens ?? 0} out`
@@ -446,6 +478,7 @@ async function runTurn(
     });
     state.messages = result.messages;
   } catch (error) {
+    clearWaiting();
     ensureLineStart();
     if (controller.signal.aborted) {
       io.output.write(`${io.styler.muted("Turn cancelled.")}\n`);

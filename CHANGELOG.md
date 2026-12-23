@@ -5,6 +5,7 @@ implementation and its verification exist.
 
 ## 0.7.23 — 2026-12-23
 
+- **NVIDIA latency:** thinking disabled by default on NVIDIA (`chat_template_kwargs: { enable_thinking: false }`, output capped at 4096 tokens), fast multimodal default model `z-ai/glm-5.3-flash` (Nemotron Super VL stays selectable), 60s provider timeout and 30s streaming idle timeout with clear errors, timeouts never multiplied by silent retries, retries announced, visible elapsed-time waiting indicator in the TUI, bounded conversation history, old screenshot images removed from later payloads, memory context capped.
 - **Screenshot safety-screening degradation:** when a provider's content safety screening fails on a desktop screenshot (seen live with NVIDIA: the turn died after capture), the runtime now retries exactly once without the image, replaced by an honest text note, shows a visible degradation notice, journals the event, and clears the capture observation so no action is grounded on an unseen image. Screenshots over 1.5 MiB are losslessly recompressed before upload, dimensions unchanged.
 
 ## 0.7.22 — 2026-12-23

@@ -75,8 +75,25 @@ export class ToolApprovalDeniedError extends Error {
 
 function isTransientProviderError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
+  // A timeout already burned the full deadline; retrying multiplies the
+  // silent wait. Fail clearly instead and let the user decide.
+  if (/timed out/i.test(message)) return false;
   const status = error instanceof ProviderError ? error.status : undefined;
-  return status === undefined || status >= 500 || /safety|screening|timeout|temporar/i.test(message);
+  return status === undefined || status >= 500 || /safety|screening|temporar/i.test(message);
+}
+
+/** Conversation history sent to the provider is bounded: system + tail. */
+export const MAX_HISTORY_MESSAGES = 30;
+
+export function boundHistory(messages: ChatMessage[]): ChatMessage[] {
+  if (messages.length <= MAX_HISTORY_MESSAGES) return messages;
+  const system = messages.filter((message) => message.role === "system");
+  let tail = messages.filter((message) => message.role !== "system")
+    .slice(-(MAX_HISTORY_MESSAGES - system.length));
+  // Never start mid tool-sequence: drop leading tool results and the
+  // assistant tool-call turn that produced them is already gone.
+  while (tail.length > 0 && tail[0]?.role === "tool") tail = tail.slice(1);
+  return [...system, ...tail];
 }
 
 /**
@@ -155,7 +172,7 @@ export class AgentRuntime {
     if (!Number.isInteger(limit) || limit < 1 || limit > 32) {
       throw new RangeError("maxSteps must be an integer between 1 and 32.");
     }
-    const messages = options.messages.map((message) => ({ ...message }));
+    const messages = boundHistory(options.messages.map((message) => ({ ...message })));
     const context: ToolContext = {
       userId: options.userId,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
@@ -247,6 +264,10 @@ export class AgentRuntime {
             }
             transientFailures += 1;
             if (!isTransientProviderError(error) || transientFailures >= 3) break;
+            emit?.({
+              type: "notice",
+              text: `Provider lent ou erreur temporaire, nouvel essai ${transientFailures + 1}/3…`,
+            });
             await new Promise((resolve) => setTimeout(resolve, 50 * transientFailures));
           }
         }
@@ -388,6 +409,8 @@ export class AgentRuntime {
                 note: "Screenshot attached as image content in the following user message.",
               });
               messages.push({ role: "tool", toolCallId: call.id, content: toolContent });
+              const withoutOldImages = redactRetainedScreenshotImages(messages);
+              messages.splice(0, messages.length, ...withoutOldImages);
               const prepared = compressScreenshotPng(capture.base64);
               messages.push({
                 role: "user",

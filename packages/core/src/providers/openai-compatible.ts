@@ -15,7 +15,14 @@ export interface OpenAICompatibleOptions {
   apiKey?: string;
   providerId?: string;
   fetchImpl?: typeof fetch;
+  /** Hard deadline for one provider request. Default 60s: no silent hangs. */
+  timeoutMs?: number;
+  /** Streaming idle deadline between chunks. Default 30s. */
+  streamIdleTimeoutMs?: number;
 }
+
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 60_000;
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 30_000;
 
 interface ModelsPayload {
   data?: Array<{ id?: unknown; owned_by?: unknown }>;
@@ -70,6 +77,8 @@ export class OpenAICompatibleProvider implements ChatProvider {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly apiKey?: string;
+  private readonly timeoutMs: number;
+  private readonly streamIdleTimeoutMs: number;
 
   constructor(options: OpenAICompatibleOptions) {
     const baseUrl = options.baseUrl.trim().replace(/\/+$/, "");
@@ -93,6 +102,8 @@ export class OpenAICompatibleProvider implements ChatProvider {
     this.apiKey = options.apiKey?.trim() || undefined;
     this.id = options.providerId?.trim() || "openai-compatible";
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    this.streamIdleTimeoutMs = options.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
   }
 
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
@@ -127,12 +138,15 @@ export class OpenAICompatibleProvider implements ChatProvider {
    */
   async stream(request: ProviderRequest, handlers: ProviderStreamHandlers): Promise<ProviderResponse> {
     const body = { ...this.buildBody(request), stream: true };
-    const response = await this.send("/chat/completions", {
+    const { response, clearTimeout: clearRequestTimeout } = await this.send("/chat/completions", {
       method: "POST",
       body: JSON.stringify(body),
       signal: request.signal,
       accept: "text/event-stream",
     });
+    // Headers arrived: the total deadline stops here, the idle deadline
+    // between stream chunks takes over in consumeEventStream.
+    clearRequestTimeout();
 
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("text/event-stream")) {
@@ -153,6 +167,14 @@ export class OpenAICompatibleProvider implements ChatProvider {
       messages: request.messages.map(toWireMessage),
     };
     if (request.temperature !== undefined) body.temperature = request.temperature;
+    if (this.id === "nvidia" || this.baseUrl.includes("integrate.api.nvidia.com")) {
+      // NVIDIA reasoning models think for a long time by default and the
+      // reasoning stream is invisible in the TUI: the user sees silence.
+      // Fast by default; models that ignore chat_template_kwargs are
+      // unaffected. Output is capped so one answer cannot run forever.
+      body.chat_template_kwargs = { enable_thinking: false };
+      body.max_tokens = 4096;
+    }
     if (request.tools && request.tools.length > 0) {
       body.tools = request.tools.map((tool) => ({
         type: "function",
@@ -228,7 +250,7 @@ export class OpenAICompatibleProvider implements ChatProvider {
     try {
       for (;;) {
         if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
-        const { done, value } = await reader.read();
+        const { done, value } = await this.readWithIdleTimeout(reader, signal);
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         let newline = buffer.indexOf("\n");
@@ -252,28 +274,91 @@ export class OpenAICompatibleProvider implements ChatProvider {
     path: string,
     init: { method: "GET" | "POST"; body?: string; signal?: AbortSignal },
   ): Promise<T> {
-    const response = await this.send(path, init);
-    const payload = await this.parseJson<T>(response);
-    assertOk(response, payload);
-    return payload;
+    const { response, clearTimeout: clearRequestTimeout } = await this.send(path, init);
+    try {
+      const payload = await this.parseJson<T>(response);
+      assertOk(response, payload);
+      return payload;
+    } catch (cause) {
+      if (cause instanceof ProviderError) throw cause;
+      if (init.signal?.aborted) throw init.signal.reason ?? cause;
+      throw new ProviderError(
+        `AI provider request timed out after ${Math.round(this.timeoutMs / 1000)}s. Retry or switch model/provider.`,
+        undefined,
+        { cause },
+      );
+    } finally {
+      clearRequestTimeout();
+    }
+  }
+
+  private async readWithIdleTimeout(
+    reader: ReadableStreamDefaultReader<Uint8Array>,
+    signal?: AbortSignal,
+  ): Promise<ReadableStreamReadResult<Uint8Array>> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const idle = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        void reader.cancel().catch(() => undefined);
+        reject(new ProviderError(
+          `AI provider stream timed out after ${Math.round(this.streamIdleTimeoutMs / 1000)}s without data. Retry or switch model/provider.`,
+        ));
+      }, this.streamIdleTimeoutMs);
+    });
+    try {
+      return await Promise.race([reader.read(), idle]);
+    } catch (cause) {
+      if (signal?.aborted) throw signal.reason ?? cause;
+      throw cause;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   private async send(
     path: string,
     init: { method: "GET" | "POST"; body?: string; signal?: AbortSignal; accept?: string },
-  ): Promise<Response> {
+  ): Promise<{ response: Response; clearTimeout: () => void }> {
     const headers: Record<string, string> = { Accept: init.accept ?? "application/json" };
     if (init.body !== undefined) headers["Content-Type"] = "application/json";
     if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
 
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new Error("provider timeout"));
+    }, this.timeoutMs);
+    const onUserAbort = () => controller.abort(init.signal?.reason ?? new Error("Provider request aborted."));
+    if (init.signal) {
+      if (init.signal.aborted) onUserAbort();
+      else init.signal.addEventListener("abort", onUserAbort, { once: true });
+    }
     try {
-      return await this.fetchImpl(`${this.baseUrl}${path}`, {
+      const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method: init.method,
         headers,
         ...(init.body === undefined ? {} : { body: init.body }),
-        ...(init.signal === undefined ? {} : { signal: init.signal }),
+        signal: controller.signal,
       });
+      return {
+        response,
+        clearTimeout: () => {
+          clearTimeout(timer);
+          init.signal?.removeEventListener("abort", onUserAbort);
+        },
+      };
     } catch (cause) {
+      clearTimeout(timer);
+      init.signal?.removeEventListener("abort", onUserAbort);
+      if (init.signal?.aborted) throw init.signal.reason ?? cause;
+      if (timedOut) {
+        throw new ProviderError(
+          `AI provider request timed out after ${Math.round(this.timeoutMs / 1000)}s. Retry or switch model/provider.`,
+          undefined,
+          { cause },
+        );
+      }
       throw new ProviderError("Could not reach the configured AI provider.", undefined, { cause });
     }
   }

@@ -174,8 +174,9 @@ export async function memoryContextFor(prompt: string, env = process.env): Promi
   try {
     const relevant = await searchMemories(prompt, 5, env);
     if (relevant.length === 0) return undefined;
-    return "Relevant things you remember about this user (use naturally, do not recite):\n" +
-      relevant.map((r) => `- [${r.category}] ${r.content}`).join("\n");
+    const lines = relevant.map((r) => `- [${r.category}] ${r.content.slice(0, 240)}`);
+    return ("Relevant things you remember about this user (use naturally, do not recite):\n" +
+      lines.join("\n")).slice(0, 1500);
   } catch {
     return undefined;
   }

@@ -124,7 +124,7 @@ export function providersHelp(): string {
 Lists the providers BUDDY can talk to, NVIDIA included
 (https://integrate.api.nvidia.com/v1, key from the OS keyring or the
 NVIDIA_API_KEY environment variable, default model
-nvidia/nemotron-3.5-super-vl-120b-a12b).`;
+z-ai/glm-5.3-flash).`;
 }
 
 export function resetHelp(): string {
