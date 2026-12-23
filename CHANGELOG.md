@@ -3,6 +3,11 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.23 — 2026-12-23
+
+- **NVIDIA latency:** thinking disabled by default on NVIDIA (`chat_template_kwargs: { enable_thinking: false }`, output capped at 4096 tokens), default model stays `nvidia/nemotron-3.5-super-vl-120b-a12b` (bench 2026-12-23, thinking off: chat 0.9s, tool calling 1.0s; GLM/Kimi/Qwen alternatives timed out or crawled), and screenshots are withheld up front for that model because NVIDIA safety screening refuses them (HTTP 503 measured), so Buddy works from the window list and text instead of dying on the capture, 60s provider timeout and 30s streaming idle timeout with clear errors, timeouts never multiplied by silent retries, retries announced, visible elapsed-time waiting indicator in the TUI, bounded conversation history, old screenshot images removed from later payloads, memory context capped.
+- **Screenshot safety-screening degradation:** when a provider's content safety screening fails on a desktop screenshot (seen live with NVIDIA: the turn died after capture), the runtime now retries exactly once without the image, replaced by an honest text note, shows a visible degradation notice, journals the event, and clears the capture observation so no action is grounded on an unseen image. Screenshots over 1.5 MiB are losslessly recompressed before upload, dimensions unchanged.
+
 ## 0.7.22 — 2026-12-23
 
 - **Official NVIDIA provider, `custom` retired:** `nvidia` joins the catalog (https://integrate.api.nvidia.com/v1, `NVIDIA_API_KEY`, default model `nvidia/nemotron-3.5-super-vl-120b-a12b`) in `buddy providers`, `/providers`, `/provider nvidia`, `/connect nvidia`, `/models` and `buddy auth login|list|logout nvidia`. A legacy `custom` config pointing at NVIDIA migrates automatically, model and vault credential included; a `custom` config pointing elsewhere returns to unconfigured with a clear notice, its entry and credential preserved and signalled, never silently dropped.

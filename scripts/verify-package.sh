@@ -91,7 +91,9 @@ node "$ROOT/scripts/verify-announced-commands.mjs" "$TMP/usr/bin/buddy" --expect
 "$TMP/usr/bin/buddy" --help >/dev/null
 "$TMP/usr/bin/buddy" doctor --json > "$TMP/doctor.json"
 node -e 'const r=require(process.argv[1]); if (r.ok!==true) process.exit(1);' "$TMP/doctor.json"
-"$TMP/usr/bin/buddy" demo | grep -q 'agent step'
+DEMO_OUTPUT="$("$TMP/usr/bin/buddy" demo)"
+grep -q 'agent step' <<<"$DEMO_OUTPUT"
+grep -q 'Degraded retry completed without the image' <<<"$DEMO_OUTPUT"
 
 gzip -dc "$TMP/usr/share/man/man1/buddy.1.gz" | grep -q '^\.TH BUDDY'
 

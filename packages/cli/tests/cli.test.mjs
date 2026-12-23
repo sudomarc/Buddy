@@ -98,6 +98,8 @@ test('demo runs a real offline agent/tool loop', async () => {
   assert.match(result.stdout, /deterministic; no network/);
   assert.match(result.stdout, /get_time tool returned/);
   assert.match(result.stdout, /2 agent step/);
+  assert.match(result.stdout, /safety screening/);
+  assert.match(result.stdout, /Degraded retry completed without the image/);
 });
 
 test('doctor reports runtime and desktop checks without leaking secrets', async () => {

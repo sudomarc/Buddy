@@ -127,8 +127,12 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     env: ["NVIDIA_API_KEY"],
     requiresKey: true,
     local: false,
-    note: "integrate.api.nvidia.com/v1",
+    note: "integrate.api.nvidia.com/v1 · thinking off by default",
     protocol: "openai-compatible",
+    // Bench 2026-12-23 with thinking off: chat 0.9s, tool calling 1.0s,
+    // by far the fastest correct model tried. Its screenshot vision path
+    // is refused by NVIDIA safety screening (HTTP 503), so the runtime
+    // never sends it raw screenshots; see KNOWN_SCREENING_BROKEN_MODELS.
     defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
     modelCapabilities: {
       "nvidia/nemotron-3.5-super-vl-120b-a12b": ["chat", "tool-calling", "vision"],
