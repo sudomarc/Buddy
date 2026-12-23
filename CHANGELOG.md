@@ -3,7 +3,11 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
-## 0.7.13 — 2026-12-23
+## 0.7.14 — 2026-12-23
+
+- **Release pipeline repair:** the v0.7.13 tag already existed on an orphan auto-bump commit from 2026-12-20 that never reached main, and a duplicated unreachable block in the Release workflow made the version-changed path fail before tagging. The duplicate block is removed and the release ships as 0.7.14, tagged on the merge commit. The 0.7.13 entry below describes the same Palier 0 content.
+
+## 0.7.13 — 2026-12-23 (tag burned, never published)
 
 - **Release truth (Palier 0):** the v0.7.12 tag predated the local-AI and autonomy/analyze merges, so the published package did not contain those commands. This release is tagged after them, and `scripts/verify-announced-commands.mjs` now runs against the extracted package binary in CI and in the release pipeline, failing if `buddy analyze`, `buddy local-ai status` or the exact version are missing from the shipped CLI. A negative test proves the guard rejects a binary missing the announced commands.
 - **`buddy analyze` command:** the read-only PC analysis module is now wired as a real CLI command (`buddy analyze [--json]`), printing disk, memory, load, failed user services, dirty Git repositories and proposals without changing anything.
