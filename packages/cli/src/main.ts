@@ -22,6 +22,7 @@ import {
   connectorHelp,
   missionHelp,
   companionHelp,
+  initiativeHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -65,6 +66,10 @@ import {
 import {
   createPairingCode, notify, readCompanion, requestApproval, revokeDevice, serveCompanion,
 } from "./companion.js";
+import {
+  formatInitiatives, initiativeStats, rateInitiative, readInitiative,
+  scanInitiatives, writeInitiative,
+} from "./initiative.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -282,6 +287,11 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
     case "companion": case "approval": {
       if (helpRequested) { writeOut(companionHelp()); return 0; }
       return dispatchCompanion(command, rest);
+    }
+
+    case "initiative": {
+      if (helpRequested) { writeOut(initiativeHelp()); return 0; }
+      return dispatchInitiative(rest);
     }
     case "run": {
       if (helpRequested) {
@@ -725,6 +735,53 @@ async function dispatchCompanion(command: string, rest: readonly string[]): Prom
     return 0;
   }
   throw new UsageError(`Unknown companion action '${action}'. Run 'buddy companion --help'.`);
+}
+
+async function dispatchInitiative(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "list";
+  if (action === "scan") {
+    const result = await scanInitiatives(process.env);
+    writeOut(result.suppressed ? `Quiet: ${result.suppressed}. Zero initiatives.` : formatInitiatives(result.initiatives));
+    return 0;
+  }
+  if (action === "list") {
+    const state = await readInitiative(process.env);
+    writeOut(formatInitiatives(state.initiatives.slice(-20)));
+    return 0;
+  }
+  if (action === "stats") {
+    writeOut(initiativeStats(await readInitiative(process.env)));
+    return 0;
+  }
+  if (action === "rate") {
+    const rating = rest[2];
+    if (rating !== "useful" && rating !== "useless") throw new UsageError("Use: buddy initiative rate <id> useful|useless");
+    const initiative = await rateInitiative(rest[1] ?? "", rating, process.env);
+    writeOut(`Rated ${initiative.id}: ${rating}`);
+    return 0;
+  }
+  if (action === "config") {
+    const args = parseArgs(rest.slice(1), { value: ["checkins", "quiet", "level", "avoid", "mode"] });
+    const state = await readInitiative(process.env);
+    if (optionalValue(args, "checkins")) state.config.checkins = optionalValue(args, "checkins")!.split(",");
+    if (optionalValue(args, "quiet")) {
+      const [start, end] = optionalValue(args, "quiet")!.split("-");
+      if (start) state.config.quietStart = start;
+      if (end) state.config.quietEnd = end;
+    }
+    const level = optionalValue(args, "level");
+    if (level === "less" || level === "normal" || level === "more") state.config.level = level;
+    if (optionalValue(args, "avoid")) state.config.avoid.push(optionalValue(args, "avoid")!);
+    const mode = optionalValue(args, "mode");
+    if (mode) {
+      const [topic, value] = mode.split("=");
+      if (topic && (value === "propose" || value === "act")) state.config.modes[topic] = value;
+    }
+    await writeInitiative(state, process.env);
+    writeOut(initiativeStats(state));
+    return 0;
+  }
+  throw new UsageError(`Unknown initiative action '${action}'. Run 'buddy initiative --help'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
