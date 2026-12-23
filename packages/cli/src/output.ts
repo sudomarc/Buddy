@@ -28,6 +28,9 @@ Commands:
   journal    Read Buddy's action journal
   task       Your local task list (feeds the brief)
   memory     Living personal memory: add, search, correct, forget, export
+  voice      Talk to Buddy: status, config, chat, wake, stop
+  speak      Say text out loud (or to a .wav file)
+  listen     Transcribe microphone or an audio file
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -231,4 +234,20 @@ export function memoryHelp(): string {
 Durable memory, encrypted at rest, stored on your machine, visible and
 editable. Search ranks by relevance. Only memories relevant to a prompt
 enter the model context, never the whole memory.`;
+}
+
+export function voiceHelp(): string {
+  return `Usage:
+  buddy voice status | config [--lang fr] [--voice alloy] [--speed 1] [--wake buddy]
+  buddy voice chat [--turns N] [--seconds S] [--file audio.wav]
+  buddy voice wake [--file audio.wav] [--seconds S]
+  buddy voice stop
+  buddy speak [--out file.wav] [--no-play] <text>
+  buddy listen [--seconds S] [--file audio.wav]
+
+French first. Local engines (whisper.cpp, piper, espeak-ng) are used
+when already installed; otherwise your configured provider's audio
+endpoints (BYOK). Local voice models are never downloaded without your
+explicit consent. The microphone indicator is shown while listening,
+and 'buddy voice stop' interrupts Buddy while speaking.`;
 }

@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.17 — 2026-12-23
+
+- **Voice (Palier 3):** `buddy voice status|config|chat|wake|stop`, `buddy speak`, `buddy listen`. French first, configurable voice/speed/wake word. Local engines (whisper.cpp, piper, espeak-ng) when already installed, otherwise the configured provider's audio endpoints (BYOK); local voice models are never downloaded without explicit consent. Visible microphone indicator, interruption with `buddy voice stop`, local intents (brief, status, analyze, task, remember, recall) executed and reported by voice.
+
 ## 0.7.16 — 2026-12-23
 
 - **Living memory (Palier 2):** `buddy memory add|list|search|correct|forget|export|import|profile` plus `buddy remember` / `buddy forget`, backed by the core AES-256-GCM encrypted store with the key in the vault. Categories include person/project/goal/preference. Search ranks by relevance (accent-insensitive). Conversation capture is framed ("retiens que…", "je préfère…") and journaled; only memories relevant to a prompt enter the model context, capped.
