@@ -52,7 +52,7 @@ test("NVIDIA is an official provider and custom is retired", () => {
   assert.equal(nvidia.baseUrl, "https://integrate.api.nvidia.com/v1");
   assert.deepEqual(nvidia.env, ["NVIDIA_API_KEY"]);
   assert.equal(nvidia.requiresKey, true);
-  assert.equal(nvidia.defaultModel, "z-ai/glm-5.3-flash");
+  assert.equal(nvidia.defaultModel, "nvidia/nemotron-3.5-super-vl-120b-a12b");
   assert.equal(findBuiltinProvider("custom"), undefined);
   assert.equal(BUILTIN_PROVIDERS.some((provider) => provider.id === "custom"), false);
   assert.equal(listProviders({ version: 1 }).some((provider) => provider.id === "custom"), false);

@@ -946,6 +946,12 @@ async function main(): Promise<number> {
   }
 }
 
+// Piping Buddy into head/grep must not crash it with an unhandled EPIPE.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EPIPE") process.exit(0);
+  throw error;
+});
+
 void main().then((code) => {
   process.exitCode = code;
 });

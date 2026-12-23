@@ -30,7 +30,7 @@ test('NVIDIA payload disables thinking and caps output', async () => {
   });
   const started = Date.now();
   const result = await provider.complete({
-    model: 'z-ai/glm-5.3-flash',
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
     messages: [{ role: 'user', content: 'yo' }],
   });
   const elapsedMs = Date.now() - started;
@@ -70,7 +70,7 @@ test('provider request times out clearly instead of hanging', async () => {
   });
   const started = Date.now();
   await assert.rejects(
-    provider.complete({ model: 'z-ai/glm-5.3-flash', messages: [{ role: 'user', content: 'yo' }] }),
+    provider.complete({ model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', messages: [{ role: 'user', content: 'yo' }] }),
     /timed out after 0s|timed out/,
   );
   assert.ok(Date.now() - started < 2000, 'timeout fires fast, no silent hang');
@@ -89,7 +89,7 @@ test('user abort cancels the provider request immediately', async () => {
   });
   const started = Date.now();
   const pending = provider.complete({
-    model: 'z-ai/glm-5.3-flash',
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
     messages: [{ role: 'user', content: 'yo' }],
     signal: controller.signal,
   });

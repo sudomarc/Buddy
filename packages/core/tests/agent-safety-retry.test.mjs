@@ -196,3 +196,32 @@ test('small screenshot PNG is left untouched', () => {
   assert.equal(prepared.compressed, false);
   assert.equal(prepared.base64, png.toString('base64'));
 });
+
+test('known screening-broken model never receives the raw screenshot', async () => {
+  const requests = [];
+  const provider = {
+    id: 'nvidia',
+    async listModels() { return []; },
+    async complete(request) {
+      requests.push(structuredClone(request));
+      return {
+        message: { role: 'assistant', content: 'Firefox is open and focused, from the window list.' },
+        finishReason: 'stop',
+      };
+    },
+  };
+  const events = [];
+  const runtime = new AgentRuntime(provider, new ToolRegistry(), new PermissionPolicy());
+  const result = await runtime.run({
+    userId: 'test-user',
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    messages: [{ role: 'user', content: 'open firefox' }, imageMessage()],
+    onEvent: (event) => events.push(event),
+  });
+  assert.equal(requests.length, 1, 'no doomed first request, no retry needed');
+  assert.equal(hasImage(requests[0]), false, 'image withheld up front');
+  const text = requests[0].messages.map((m) => typeof m.content === 'string' ? m.content : '').join('\n');
+  assert.match(text, /not sent/);
+  assert.match(result.message.content, /window list/);
+  assert.ok(events.some((event) => event.type === 'notice' && /Capture non envoyée/.test(event.text)));
+});
