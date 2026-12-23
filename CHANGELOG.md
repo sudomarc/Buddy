@@ -3,6 +3,12 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.13 — 2026-12-23
+
+- **Release truth (Palier 0):** the v0.7.12 tag predated the local-AI and autonomy/analyze merges, so the published package did not contain those commands. This release is tagged after them, and `scripts/verify-announced-commands.mjs` now runs against the extracted package binary in CI and in the release pipeline, failing if `buddy analyze`, `buddy local-ai status` or the exact version are missing from the shipped CLI. A negative test proves the guard rejects a binary missing the announced commands.
+- **`buddy analyze` command:** the read-only PC analysis module is now wired as a real CLI command (`buddy analyze [--json]`), printing disk, memory, load, failed user services, dirty Git repositories and proposals without changing anything.
+- **Documentation truth:** README status rewritten to describe the shipped product (autonomy mode, analyze, strictly optional local AI, encrypted memory store in core, desktop/mobile as unpublished shells), stale 0.1.3 references removed, and `docs/RELEASING.md` corrected on the workflow's automatic patch bump.
+
 ## Unreleased — 2026-12-17
 
 - **Autonomous computer control:** the default `libre` mode now honors its explicit destructive-risk grant for typing and key presses, so local computer actions do not require per-action confirmation after the one-time consent. The `demande` and `observation` modes retain their separate behavior.

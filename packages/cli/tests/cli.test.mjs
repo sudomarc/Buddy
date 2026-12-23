@@ -207,3 +207,16 @@ test('local-ai help and status do not require a model download', async () => {
   assert.match(status.stdout, /Supported:/);
   assert.match(status.stdout, /Installed: false/);
 });
+
+test('analyze is a wired read-only command', async () => {
+  const help = await runCli(['analyze', '--help']);
+  assert.equal(help.code, 0, help.stderr);
+  assert.match(help.stdout, /buddy analyze/);
+  assert.match(help.stdout, /read-only/);
+
+  const general = await runCli(['--help']);
+  assert.match(general.stdout, /analyze\s+Read-only report/);
+
+  const bad = await runCli(['analyze', 'extra']);
+  assert.equal(bad.code, 2);
+});

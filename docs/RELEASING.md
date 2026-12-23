@@ -203,9 +203,19 @@ hand for an ordinary release.
 
 The tag is created using the workflow's `GITHUB_TOKEN`. GitHub does not start a
 second push-triggered workflow for that token-created tag; the current workflow
-run explicitly checks out the new tag and performs the publish job itself. If the
-canonical version did not change, the main-branch release workflow exits without
-publishing.
+run explicitly checks out the new tag and performs the publish job itself.
+
+If the canonical version did **not** change since the previous main commit, the
+workflow auto-bumps the patch version itself: it commits
+`release: bump version to X.Y.Z`, tags that bump commit, and pushes main plus
+the tag before publishing. Every merge to main therefore produces a release.
+This is exactly how a tag can end up pointing at a bump commit that predates
+later merges — the v0.7.12 tag was created before the local-AI and
+autonomy/analyze merges, so that published package did not contain those
+commands. To keep the published package honest, `scripts/verify-package.sh`
+runs `scripts/verify-announced-commands.mjs` against the extracted binary and
+fails the release if `buddy analyze`, `buddy local-ai status` or the exact
+version are missing from the shipped CLI.
 
 ### Manual recovery or rebuild
 
@@ -243,9 +253,11 @@ release permissions. They never use `pull_request_target`.
 When no repository is published, users can install the exact release file:
 
 ```bash
-sha256sum buddy_0.1.3_amd64.deb
-sudo apt install ./buddy_0.1.3_amd64.deb
+sha256sum buddy_<version>_amd64.deb
+sudo apt install ./buddy_<version>_amd64.deb
 buddy --version
+buddy analyze
+buddy local-ai status
 ```
 
 A local `.deb` install does not configure APT and does not receive automatic

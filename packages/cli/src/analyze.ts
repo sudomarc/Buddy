@@ -85,3 +85,45 @@ export function proposalsForSnapshot(snapshot: AnalyzeSnapshot): AnalyzeProposal
   if (snapshot.dirtyRepositories.length) proposals.push({ finding: `${snapshot.dirtyRepositories.length} dépôt(s) Git ont des changements non commités.`, risk: "Une action de nettoyage pourrait supprimer du travail.", action: "Examiner chaque diff et sauvegarder ou committer explicitement avant toute maintenance." });
   return proposals;
 }
+
+function formatBytes(bytes: number | undefined): string {
+  if (bytes === undefined || !Number.isFinite(bytes)) return "unknown";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+/** Read-only report: findings and proposals only, nothing is executed. */
+export function formatAnalyzeReport(snapshot: AnalyzeSnapshot, proposals: AnalyzeProposal[]): string {
+  const lines = [
+    "BUDDY analyze (read-only: nothing was changed)",
+    `Disk free: ${formatBytes(snapshot.diskFreeBytes)} of ${formatBytes(snapshot.diskTotalBytes)}`,
+    `Memory available: ${formatBytes(snapshot.memoryFreeBytes)}`,
+    `Load (1 min): ${snapshot.load1 === undefined ? "unknown" : snapshot.load1.toFixed(2)}`,
+    `Uptime: ${snapshot.uptimeSeconds === undefined ? "unknown" : `${Math.floor(snapshot.uptimeSeconds / 3600)}h ${Math.floor((snapshot.uptimeSeconds % 3600) / 60)}m`}`,
+    `Failed user services: ${snapshot.failedUserServices.length ? snapshot.failedUserServices.join(", ") : "none"}`,
+    `Git repositories with uncommitted changes: ${snapshot.dirtyRepositories.length}`,
+    ...snapshot.dirtyRepositories.slice(0, 10).map((path) => `  - ${path}`),
+  ];
+  if (snapshot.topProcesses.length) {
+    lines.push("Top processes by CPU:");
+    for (const proc of snapshot.topProcesses) lines.push(`  - ${proc.command} (pid ${proc.pid}, cpu ${proc.cpu}%, mem ${proc.memory}%)`);
+  }
+  if (snapshot.largestHomeEntries.length) {
+    lines.push("Largest entries in your home directory:");
+    for (const entry of snapshot.largestHomeEntries.slice(0, 5)) lines.push(`  - ${entry.path}: ${formatBytes(entry.bytes)}`);
+  }
+  if (proposals.length) {
+    lines.push("Proposals (not executed):");
+    for (const proposal of proposals) {
+      lines.push(`  - ${proposal.finding}`);
+      lines.push(`    Risk: ${proposal.risk}`);
+      lines.push(`    Suggested action: ${proposal.action}`);
+    }
+  } else {
+    lines.push("Proposals: none. Nothing needs attention.");
+  }
+  return lines.join("\n");
+}

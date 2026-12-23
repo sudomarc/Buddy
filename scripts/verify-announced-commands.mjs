@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// Truth guard (Palier 0): the shipped CLI must actually contain the commands
+// the release announces. This exists because v0.7.12 was tagged before the
+// local-AI and autonomy/analyze merges, so the published package silently
+// lacked `analyze` and `local-ai` while the version number implied otherwise.
+//
+// Usage:
+//   node scripts/verify-announced-commands.mjs <buddy-binary> [--expect-version X.Y.Z]
+//   node scripts/verify-announced-commands.mjs -- node packages/cli/dist/main.js
+//
+// Checks, against the real executable:
+//   --version        exits 0; with --expect-version it must print exactly
+//                    "buddy <version>"
+//   --help           exits 0 and lists `analyze` and `local-ai`
+//   analyze --help   exits 0 (command is wired, not just a module on disk)
+//   local-ai status  exits 0 and reports install state (no download, ever)
+import { spawnSync } from "node:child_process";
+
+const argv = process.argv.slice(2);
+let expectVersion;
+const command = [];
+for (let i = 0; i < argv.length; i += 1) {
+  if (argv[i] === "--expect-version") {
+    expectVersion = argv[i + 1];
+    i += 1;
+  } else if (argv[i] === "--") {
+    command.push(...argv.slice(i + 1));
+    break;
+  } else {
+    command.push(argv[i]);
+  }
+}
+
+if (command.length === 0) {
+  console.error("usage: verify-announced-commands.mjs <buddy-binary> [--expect-version X.Y.Z]");
+  process.exit(2);
+}
+
+function run(args) {
+  const result = spawnSync(command[0], [...command.slice(1), ...args], {
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, BUDDY_DATA_DIR: process.env.BUDDY_DATA_DIR ?? "/tmp/buddy-announced-commands-check" },
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+    error: result.error,
+  };
+}
+
+const failures = [];
+function check(label, args, validate) {
+  const result = run(args);
+  const problem = result.error
+    ? `could not run: ${result.error.message}`
+    : result.status !== 0
+      ? `exited ${result.status}: ${(result.stderr || result.stdout).trim().split("\n")[0] ?? ""}`
+      : validate(result.stdout);
+  if (problem) {
+    failures.push(`${label}: ${problem}`);
+    console.error(`FAIL ${label}: ${problem}`);
+  } else {
+    console.log(`OK   ${label}`);
+  }
+}
+
+check("--version", ["--version"], (out) => {
+  const printed = out.trim();
+  if (!/^buddy \S+$/.test(printed)) return `unexpected output '${printed}'`;
+  if (expectVersion && printed !== `buddy ${expectVersion}`) {
+    return `printed '${printed}', expected 'buddy ${expectVersion}'`;
+  }
+  return undefined;
+});
+
+check("--help lists announced commands", ["--help"], (out) => {
+  for (const name of ["analyze", "local-ai"]) {
+    if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
+  }
+  return undefined;
+});
+
+check("analyze --help", ["analyze", "--help"], (out) =>
+  /buddy analyze/.test(out) ? undefined : "analyze help does not describe 'buddy analyze'");
+
+check("local-ai status", ["local-ai", "status"], (out) =>
+  /^Installed: /m.test(out) ? undefined : "local-ai status does not report install state");
+
+if (failures.length > 0) {
+  console.error(`\nAnnounced-commands check FAILED (${failures.length}): the shipped CLI does not contain what the release announces.`);
+  process.exit(1);
+}
+console.log("\nOK: shipped CLI contains the announced commands (analyze, local-ai status, version).");

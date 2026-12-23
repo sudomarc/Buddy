@@ -9,6 +9,7 @@ import { runDemo } from "./demo.js";
 import { runDoctor } from "./doctor.js";
 import { runModels } from "./models.js";
 import {
+  analyzeHelp,
   authHelp,
   demoHelp,
   doctorHelp,
@@ -28,6 +29,7 @@ import { installAndStartLocalAi, getLocalAiStatus, installLocalAiProviderConfig,
 import { validateEnvName } from "./runtime.js";
 import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
+import { collectAnalyzeSnapshot, formatAnalyzeReport, proposalsForSnapshot } from "./analyze.js";
 import { runTui } from "./tui/app.js";
 import { CLI_VERSION } from "./version.js";
 
@@ -121,6 +123,22 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
         return 0;
       }
       return dispatchLocalAi(rest);
+    }
+    case "analyze": {
+      if (helpRequested) {
+        writeOut(analyzeHelp());
+        return 0;
+      }
+      const args = parseArgs(rest, { boolean: ["json"] });
+      if (args.positionals.length > 0) throw new UsageError("analyze does not accept positional arguments.");
+      const snapshot = await collectAnalyzeSnapshot(process.env);
+      const proposals = proposalsForSnapshot(snapshot);
+      if (args.switches.has("json")) {
+        writeOut(JSON.stringify({ snapshot, proposals }, null, 2));
+      } else {
+        writeOut(formatAnalyzeReport(snapshot, proposals));
+      }
+      return 0;
     }
     case "run": {
       if (helpRequested) {
