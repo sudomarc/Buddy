@@ -83,6 +83,11 @@ BUILT_VERSION="$("$TMP/usr/bin/buddy" --version)"
   exit 1
 }
 
+# Truth guard: the packaged binary must contain the commands the release
+# announces (analyze, local-ai status). v0.7.12 shipped without them because
+# its tag predated those merges; this check makes that failure loud.
+node "$ROOT/scripts/verify-announced-commands.mjs" "$TMP/usr/bin/buddy" --expect-version "$VERSION"
+
 "$TMP/usr/bin/buddy" --help >/dev/null
 "$TMP/usr/bin/buddy" doctor --json > "$TMP/doctor.json"
 node -e 'const r=require(process.argv[1]); if (r.ok!==true) process.exit(1);' "$TMP/doctor.json"

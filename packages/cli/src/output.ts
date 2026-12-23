@@ -20,7 +20,8 @@ Commands:
   auth       Store, list and remove provider credentials
   providers  List the providers you can use
   models     List models exposed by a provider
-  local-ai   Install and manage the bundled local model
+  local-ai   Install and manage the optional local model
+  analyze    Read-only report on this computer, with proposals
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -149,6 +150,21 @@ Checks the embedded Node runtime, the operating system, the configured
 provider and its credential, the permissions of the credential file, and
 optional Linux X11 desktop-control dependencies. It never prints credential
 values and does not change the system.`;
+}
+
+export function analyzeHelp(): string {
+  return `Usage:
+  buddy analyze [--json]
+
+Reads this computer's state — disk, memory, load, failed user services,
+Git repositories with uncommitted changes, top processes and largest home
+entries — and prints findings with suggested actions. It is read-only:
+analyze never changes, deletes or restarts anything. Proposals are for you
+to approve and run yourself, or to hand to BUDDY explicitly.
+
+Options:
+  --json        Print the snapshot and proposals as JSON
+  -h, --help    Show this help`;
 }
 
 export function demoHelp(): string {
