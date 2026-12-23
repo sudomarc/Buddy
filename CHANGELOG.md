@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.18 — 2026-12-23
+
+- **Connected hands (Palier 4):** per-account connectors (mail, calendar, tasks, GitHub, messages webhook) with separate consent, individual revocation, tokens in the vault and never printed. `buddy mail list|draft|send-draft` (draft first, sending needs explicit approval), `buddy calendar list|slot|add`, `buddy github issues|pr`, `buddy web fetch|shot`, `buddy shell --yes` with hard denylist. External content is wrapped as untrusted data, never instructions. Every action journaled.
+
 ## 0.7.17 — 2026-12-23
 
 - **Voice (Palier 3):** `buddy voice status|config|chat|wake|stop`, `buddy speak`, `buddy listen`. French first, configurable voice/speed/wake word. Local engines (whisper.cpp, piper, espeak-ng) when already installed, otherwise the configured provider's audio endpoints (BYOK); local voice models are never downloaded without explicit consent. Visible microphone indicator, interruption with `buddy voice stop`, local intents (brief, status, analyze, task, remember, recall) executed and reported by voice.

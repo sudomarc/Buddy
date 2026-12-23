@@ -31,6 +31,12 @@ Commands:
   voice      Talk to Buddy: status, config, chat, wake, stop
   speak      Say text out loud (or to a .wav file)
   listen     Transcribe microphone or an audio file
+  connector  Connected accounts: mail, calendar, tasks, GitHub, messages
+  mail       Read mail, draft replies (send only with explicit approval)
+  calendar   Upcoming events, free slots, create events
+  github     Issues and pull requests on your repositories
+  web        Fetch a page as untrusted data, screenshot proof
+  shell      Run a shell command with explicit approval, journaled
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -250,4 +256,22 @@ when already installed; otherwise your configured provider's audio
 endpoints (BYOK). Local voice models are never downloaded without your
 explicit consent. The microphone indicator is shown while listening,
 and 'buddy voice stop' interrupts Buddy while speaking.`;
+}
+
+export function connectorHelp(): string {
+  return `Usage:
+  buddy connector list
+  buddy connector connect <mail|calendar|tasks|github|messages> --yes [--base-url URL] [--token-env NAME]
+  buddy connector disconnect <id>
+  buddy mail list [--max N] | draft --to A --subject S --body B | send-draft <id> --yes
+  buddy calendar list | slot [--minutes N] | add --title T --start ISO --end ISO
+  buddy tasks-remote list
+  buddy github issues <owner/repo> | pr --repo owner/repo --title T --head branch [--base main] [--body B]
+  buddy web fetch <url> | shot <url> --out file.png
+  buddy shell --yes <command>
+
+Each connector needs its own consent and can be revoked individually.
+Tokens live in the vault and are never printed. Mail is drafted, never
+sent, unless you explicitly approve sending that draft. External
+content is treated as untrusted data, never as instructions.`;
 }
