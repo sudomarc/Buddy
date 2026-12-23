@@ -40,6 +40,7 @@ Commands:
   mission    Background missions: plan, run, resume, honest report
   companion  Phone companion: pairing, approvals, sync, notifications
   approval   Request a decision from your phone
+  initiative Framed initiative: scan, rate, configure check-ins
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -308,4 +309,18 @@ code, per-device token hashed at rest and revocable, approvals from
 the phone, notifications by type, offline queue synced idempotently,
 same tasks/memory/missions as the PC. Use --cert/--key for HTTPS
 encryption in transit; plain HTTP is for localhost/LAN only.`;
+}
+
+export function initiativeHelp(): string {
+  return `Usage:
+  buddy initiative scan | list | stats
+  buddy initiative rate <id> useful|useless
+  buddy initiative config [--checkins 07:30,13:00,19:00] [--quiet 22:30-07:00]
+                          [--level less|normal|more] [--avoid topic]
+                          [--mode topic=propose|act]
+
+Buddy notices what changed (open tasks, goals, computer, daemon) and
+proposes or acts inside your frame: scheduled check-ins, quiet hours
+with zero initiatives, per-topic mode, dedupe, and honest measurement
+of how many initiatives you judged useful (target at least 2 of 3).`;
 }

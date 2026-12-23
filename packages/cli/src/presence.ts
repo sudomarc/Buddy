@@ -404,6 +404,13 @@ export async function runDaemonWorker(env = process.env): Promise<number> {
       JSON.stringify({ at: new Date().toISOString(), workerPid: process.pid }) + "\n",
     );
     const config = await readPresenceConfig(env);
+    try {
+      const { checkinDue, readInitiative, scanInitiatives } = await import("./initiative.js");
+      const initiative = await readInitiative(env);
+      if (config.consent === "granted" && checkinDue(initiative.config)) {
+        await scanInitiatives(env);
+      }
+    } catch { /* initiative is optional */ }
     if (config.consent === "granted" && briefDue(config)) {
       const brief = await generateBrief(env);
       notify("BUDDY morning brief", brief.split("\n").find((l) => l.startsWith("First small action")) ?? "Your brief is ready.");

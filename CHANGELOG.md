@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.21 — 2026-12-23
+
+- **Framed initiative (Palier 7):** `buddy initiative scan|list|rate|stats|config`. Scheduled check-ins run by the daemon, quiet hours with zero initiatives, per-topic propose/act modes, avoid list, more/less dial, dedupe against spam, detection of open tasks/goals/computer/daemon changes, honest useful-ratio measurement (target at least 2 of 3).
+
 ## 0.7.20 — 2026-12-23
 
 - **Phone and continuity (Palier 6):** installable low-data web companion served by Buddy (`buddy companion pair|serve|devices|revoke`), explicit pairing code, per-device token hashed at rest and revocable, approvals decided from the phone (`buddy approval request`), notifications by type, offline operation queue synced idempotently, same tasks/memory/missions as the PC, HTTPS with --cert/--key.

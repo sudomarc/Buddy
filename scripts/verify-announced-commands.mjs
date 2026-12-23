@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell", "mission", "companion", "approval"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell", "mission", "companion", "approval", "initiative"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -114,3 +114,6 @@ check("mission list", ["mission", "list"], (out) =>
 
 check("companion devices", ["companion", "devices"], (out) =>
   out.trim().length > 0 ? undefined : "companion devices printed nothing");
+
+check("initiative stats", ["initiative", "stats"], (out) =>
+  /Check-ins:/.test(out) ? undefined : "initiative stats does not report check-ins");
