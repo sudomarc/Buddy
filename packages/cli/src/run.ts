@@ -24,6 +24,7 @@ export interface RunPromptOptions {
   json: boolean;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  onContent?: (content: string) => void;
 }
 
 function getCliDataDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -94,6 +95,7 @@ export async function runPrompt(options: RunPromptOptions): Promise<number> {
     return result.verification.status === "failed" ? 1 : 0;
   }
 
+  if (options.onContent) options.onContent(typeof result.message.content === "string" ? result.message.content : JSON.stringify(result.message.content));
   const resultContent = typeof result.message.content === "string" ? result.message.content : JSON.stringify(result.message.content);
   writeOut(resultContent);
   // The model's own words are never the verdict: always append the

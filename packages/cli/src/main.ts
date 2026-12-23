@@ -18,6 +18,7 @@ import {
   localAiHelp,
   presenceHelp,
   memoryHelp,
+  voiceHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -44,6 +45,10 @@ import {
   formatMemory, importFromFile, listMemories, memoryProfile, remember, searchMemories,
 } from "./memory.js";
 import type { MemoryCategory } from "@buddy/core";
+import {
+  formatVoiceStatus, handleVoiceIntent, readVoiceConfig, recordAudio, speak,
+  stopSpeaking, transcribeFile, voiceStatus, wakeWordHeard, writeVoiceConfig,
+} from "./voice.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -211,6 +216,32 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       if (!query) throw new UsageError("forget requires an id or a query.");
       const record = await forgetMemory(query, process.env);
       writeOut(`Forgotten: ${formatMemory(record)}`);
+      return 0;
+    }
+
+    case "voice": {
+      if (helpRequested) { writeOut(voiceHelp()); return 0; }
+      return dispatchVoice(rest);
+    }
+    case "speak": {
+      if (helpRequested) { writeOut(voiceHelp()); return 0; }
+      const args = parseArgs(rest, { value: ["out"], boolean: ["no-play"] });
+      const text = args.positionals.join(" ").trim();
+      if (!text) throw new UsageError("speak requires text.");
+      const out = await speak(text, {
+        ...(optionalValue(args, "out") ? { out: optionalValue(args, "out") } : {}),
+        play: !args.switches.has("no-play"),
+      }, process.env);
+      writeOut(`Spoken audio: ${out}`);
+      return 0;
+    }
+    case "listen": {
+      if (helpRequested) { writeOut(voiceHelp()); return 0; }
+      const args = parseArgs(rest, { value: ["seconds", "file"] });
+      const file = optionalValue(args, "file") ??
+        await recordAudio(Number(optionalValue(args, "seconds") ?? 5),
+          `${process.env.BUDDY_CONFIG_DIR ?? "/tmp"}/listen-${Date.now()}.wav`, process.env);
+      writeOut(await transcribeFile(file, process.env));
       return 0;
     }
     case "run": {
@@ -394,6 +425,77 @@ async function dispatchMemory(rest: readonly string[]): Promise<number> {
     return 0;
   }
   throw new UsageError(`Unknown memory action '${action}'. Run 'buddy memory --help'.`);
+}
+
+async function voiceTurn(file: string | undefined, seconds: number): Promise<string> {
+  const audio = file ?? await recordAudio(seconds,
+    `${process.env.BUDDY_CONFIG_DIR ?? "/tmp"}/voice-${Date.now()}.wav`, process.env);
+  const transcript = await transcribeFile(audio, process.env);
+  writeOut(`You: ${transcript}`);
+  let answer = await handleVoiceIntent(transcript, process.env);
+  if (answer === undefined) {
+    let content = "";
+    await runPrompt({
+      prompt: transcript, maxSteps: 8, json: false,
+      onContent: (c) => { content = c; },
+    });
+    answer = content || "I have no answer.";
+  }
+  writeOut(`Buddy: ${answer}`);
+  await speak(answer.slice(0, 600), {}, process.env).catch((e) => {
+    writeErr(`Voice output unavailable: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  return transcript;
+}
+
+async function dispatchVoice(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "status";
+  if (action === "status") { writeOut(formatVoiceStatus(await voiceStatus(process.env))); return 0; }
+  if (action === "stop") {
+    writeOut(await stopSpeaking(process.env) ? "Interrupted." : "Buddy was not speaking.");
+    return 0;
+  }
+  if (action === "config") {
+    const args = parseArgs(rest.slice(1), { value: ["lang", "voice", "speed", "wake"] });
+    const config = await readVoiceConfig(process.env);
+    if (optionalValue(args, "lang")) config.lang = optionalValue(args, "lang")!;
+    if (optionalValue(args, "voice")) config.voice = optionalValue(args, "voice")!;
+    if (optionalValue(args, "wake")) config.wakeWord = optionalValue(args, "wake")!;
+    if (optionalValue(args, "speed")) {
+      const speed = Number(optionalValue(args, "speed"));
+      if (!(speed >= 0.5 && speed <= 2)) throw new UsageError("--speed must be between 0.5 and 2.");
+      config.speed = speed;
+    }
+    await writeVoiceConfig(config, process.env);
+    writeOut(formatVoiceStatus(await voiceStatus(process.env)));
+    return 0;
+  }
+  if (action === "chat") {
+    const args = parseArgs(rest.slice(1), { value: ["turns", "seconds", "file"] });
+    const turns = Number(optionalValue(args, "turns") ?? 1);
+    const seconds = Number(optionalValue(args, "seconds") ?? 6);
+    for (let i = 0; i < turns; i++) {
+      await voiceTurn(optionalValue(args, "file"), seconds);
+    }
+    return 0;
+  }
+  if (action === "wake") {
+    const args = parseArgs(rest.slice(1), { value: ["seconds", "file"] });
+    const config = await readVoiceConfig(process.env);
+    const seconds = Number(optionalValue(args, "seconds") ?? 4);
+    const audio = optionalValue(args, "file") ??
+      await recordAudio(seconds, `${process.env.BUDDY_CONFIG_DIR ?? "/tmp"}/wake-${Date.now()}.wav`, process.env);
+    const transcript = await transcribeFile(audio, process.env);
+    writeOut(`Heard: ${transcript}`);
+    if (!wakeWordHeard(transcript, config.wakeWord)) {
+      writeOut(`Wake word "${config.wakeWord}" not heard.`);
+      return 3;
+    }
+    writeOut(`Wake word heard. Listening for your request…`);
+    await voiceTurn(undefined, 6);
+    return 0;
+  }
+  throw new UsageError(`Unknown voice action '${action}'. Run 'buddy voice --help'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {

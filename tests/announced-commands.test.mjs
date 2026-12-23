@@ -26,7 +26,7 @@ const COMPLETE_CLI = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("buddy 0.7.13"); process.exit(0); }
 if (args[0] === "--help") {
-  console.log("Commands:\\n  analyze    Report\\n  local-ai   Local model\\n  daemon     Presence\\n  status     State\\n  brief      Brief\\n  journal    Journal\\n  memory     Memory");
+  console.log("Commands:\\n  analyze    Report\\n  local-ai   Local model\\n  daemon     Presence\\n  status     State\\n  brief      Brief\\n  journal    Journal\\n  memory     Memory\\n  voice      Voice\\n  speak      Speak\\n  listen     Listen");
   process.exit(0);
 }
 if (args[0] === "analyze" && args[1] === "--help") {
@@ -41,6 +41,7 @@ if (args[0] === "daemon" && args[1] === "--help") {
   console.log("Usage:\\n  buddy daemon install --yes");
   process.exit(0);
 }
+if (args[0] === "voice") { console.log("Speech-to-text: provider"); process.exit(0); }
 if (args[0] === "memory") { console.log("Memory is empty."); process.exit(0); }
 if (args[0] === "journal") { console.log("Journal is empty."); process.exit(0); }
 console.error("Unknown command '" + args[0] + "'.");

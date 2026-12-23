@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -102,3 +102,6 @@ check("journal", ["journal"], (out) =>
 
 check("memory profile", ["memory", "profile"], (out) =>
   /memory/i.test(out) ? undefined : "memory profile printed nothing recognizable");
+
+check("voice status", ["voice", "status"], (out) =>
+  /Speech-to-text:/.test(out) ? undefined : "voice status does not report engines");
