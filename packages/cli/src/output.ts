@@ -22,6 +22,11 @@ Commands:
   models     List models exposed by a provider
   local-ai   Install and manage the optional local model
   analyze    Read-only report on this computer, with proposals
+  daemon     Presence daemon: install, start, stop, uninstall
+  status     Daemon state, last activity, next brief
+  brief      Generate your morning brief now
+  journal    Read Buddy's action journal
+  task       Your local task list (feeds the brief)
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -193,4 +198,22 @@ export function localAiHelp(): string {
     "  start   Start the installed local model server",
     "  stop    Stop only the server process managed by BUDDY",
   ].join("\n");
+}
+
+export function presenceHelp(): string {
+  return `Usage:
+  buddy daemon install --yes [--brief-time HH:MM]
+  buddy daemon start | stop | restart | uninstall
+  buddy status [--json]
+  buddy brief
+  buddy journal [--limit N]
+  buddy task add <title> | list | done <id>
+  buddy autonomy off
+
+Presence: Buddy runs in the background (systemd user service when
+available, supervised process otherwise), keeps a readable journal of
+its actions, and prepares your morning brief at the configured time
+(default 07:30). Installing asks for one clear consent (--yes);
+'buddy daemon uninstall' or 'buddy autonomy off' revokes it in one
+command and keeps the journal.`;
 }

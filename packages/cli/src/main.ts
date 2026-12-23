@@ -16,6 +16,7 @@ import {
   generalHelp,
   modelsHelp,
   localAiHelp,
+  presenceHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -31,6 +32,12 @@ import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
 import { collectAnalyzeSnapshot, formatAnalyzeReport, proposalsForSnapshot } from "./analyze.js";
 import { runTui } from "./tui/app.js";
+import {
+  daemonStatus, formatStatus, generateBrief, installDaemon, readJournal,
+  readPresenceConfig, readTasks, runDaemon, runDaemonWorker, startDaemonProcess,
+  stopDaemon, uninstallDaemon, validBriefTime, writePresenceConfig, writeTasks,
+  appendJournal,
+} from "./presence.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -140,6 +147,47 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       }
       return 0;
     }
+
+    case "daemon": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      return dispatchDaemon(rest);
+    }
+    case "status": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      const args = parseArgs(rest, { boolean: ["json"] });
+      if (args.positionals.length > 0) throw new UsageError("status does not accept positional arguments.");
+      const status = await daemonStatus(process.env);
+      writeOut(args.switches.has("json") ? JSON.stringify(status, null, 2) : formatStatus(status));
+      return status.running ? 0 : 3;
+    }
+    case "brief": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      if (rest.length > 0) throw new UsageError("brief does not accept arguments.");
+      writeOut(await generateBrief(process.env));
+      return 0;
+    }
+    case "journal": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      const args = parseArgs(rest, { value: ["limit"] });
+      const limit = args.values.has("limit") ? parsePositiveInteger(args.values.get("limit")!, "--limit") : 20;
+      const entries = await readJournal(limit, process.env);
+      writeOut(entries.length === 0 ? "Journal is empty." :
+        entries.map((e) => `${e.at}  ${e.action}: ${e.result}${e.proof ? ` [proof: ${e.proof}]` : ""}`).join("\n"));
+      return 0;
+    }
+    case "task": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      return dispatchTask(rest);
+    }
+    case "autonomy": {
+      if (helpRequested) { writeOut(presenceHelp()); return 0; }
+      if (rest[0] === "off") {
+        await uninstallDaemon(process.env);
+        writeOut("Autonomy off: daemon stopped and removed, consent revoked. Journal kept.");
+        return 0;
+      }
+      throw new UsageError("Use 'buddy autonomy off' to revoke daemon consent.");
+    }
     case "run": {
       if (helpRequested) {
         writeOut(runHelp());
@@ -179,6 +227,96 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
 }
 
 
+
+async function dispatchDaemon(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "status";
+  if (action === "run") return runDaemon(process.env);
+  if (action === "worker") return runDaemonWorker(process.env);
+  if (action === "status") {
+    const status = await daemonStatus(process.env);
+    writeOut(formatStatus(status));
+    return status.running ? 0 : 3;
+  }
+  if (action === "install") {
+    const args = parseArgs(rest.slice(1), { boolean: ["yes"], value: ["brief-time"] });
+    const briefTime = optionalValue(args, "brief-time");
+    const result = await installDaemon(
+      { yes: args.switches.has("yes"), ...(briefTime ? { briefTime } : {}) }, process.env);
+    writeOut(`Daemon installed (${result.mode} mode) with your consent. Revoke anytime: buddy daemon uninstall`);
+    writeOut(formatStatus(result.status));
+    return 0;
+  }
+  if (action === "start") {
+    const config = await readPresenceConfig(process.env);
+    if (config.consent !== "granted") throw new UsageError("Daemon not installed. Run: buddy daemon install --yes");
+    const pid = await startDaemonProcess(process.env);
+    await appendJournal({ action: "daemon start", result: `supervisor pid ${pid}` }, process.env);
+    writeOut(formatStatus(await daemonStatus(process.env)));
+    return 0;
+  }
+  if (action === "stop") {
+    const stopped = await stopDaemon(process.env);
+    writeOut(stopped ? "Daemon stopped." : "Daemon was not running.");
+    return 0;
+  }
+  if (action === "restart") {
+    await stopDaemon(process.env);
+    await new Promise((r) => setTimeout(r, 500));
+    const pid = await startDaemonProcess(process.env);
+    writeOut(`Daemon restarted (supervisor pid ${pid}).`);
+    writeOut(formatStatus(await daemonStatus(process.env)));
+    return 0;
+  }
+  if (action === "uninstall") {
+    await uninstallDaemon(process.env);
+    writeOut("Daemon uninstalled, consent revoked. Journal kept.");
+    return 0;
+  }
+  if (action === "config") {
+    const args = parseArgs(rest.slice(1), { value: ["brief-time"] });
+    const briefTime = optionalValue(args, "brief-time");
+    if (!briefTime || !validBriefTime(briefTime)) throw new UsageError("Use: buddy daemon config --brief-time HH:MM");
+    const config = await readPresenceConfig(process.env);
+    config.briefTime = briefTime;
+    await writePresenceConfig(config, process.env);
+    await appendJournal({ action: "daemon config", result: `brief time ${briefTime}` }, process.env);
+    writeOut(`Morning brief time set to ${briefTime}.`);
+    return 0;
+  }
+  throw new UsageError(`Unknown daemon action '${action}'. Use install, start, stop, restart, status, config or uninstall.`);
+}
+
+async function dispatchTask(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "list";
+  const tasks = await readTasks(process.env);
+  if (action === "list") {
+    const open = tasks.filter((t) => !t.done);
+    writeOut(open.length === 0 ? "No open tasks." : open.map((t) => `${t.id}  ${t.title}`).join("\n"));
+    return 0;
+  }
+  if (action === "add") {
+    const title = rest.slice(1).join(" ").trim();
+    if (!title) throw new UsageError("task add requires a title.");
+    const id = `t${Date.now().toString(36)}`;
+    tasks.push({ id, title, done: false, createdAt: new Date().toISOString() });
+    await writeTasks(tasks, process.env);
+    await appendJournal({ action: "task add", result: title, proof: id }, process.env);
+    writeOut(`Added ${id}: ${title}`);
+    return 0;
+  }
+  if (action === "done") {
+    const id = rest[1];
+    const task = tasks.find((t) => t.id === id);
+    if (!task) throw new UsageError(`No task '${id ?? ""}'.`);
+    task.done = true;
+    task.doneAt = new Date().toISOString();
+    await writeTasks(tasks, process.env);
+    await appendJournal({ action: "task done", result: task.title, proof: task.id }, process.env);
+    writeOut(`Done: ${task.title}`);
+    return 0;
+  }
+  throw new UsageError(`Unknown task action '${action}'. Use add, list or done.`);
+}
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
   const activeProvider = providerId ?? (await readConfig(process.env)).provider;
