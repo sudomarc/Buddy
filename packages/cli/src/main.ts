@@ -17,6 +17,7 @@ import {
   modelsHelp,
   localAiHelp,
   presenceHelp,
+  memoryHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -38,6 +39,11 @@ import {
   stopDaemon, uninstallDaemon, validBriefTime, writePresenceConfig, writeTasks,
   appendJournal,
 } from "./presence.js";
+import {
+  MEMORY_CATEGORIES, correctMemory, exportMemories, exportToFile, forgetMemory,
+  formatMemory, importFromFile, listMemories, memoryProfile, remember, searchMemories,
+} from "./memory.js";
+import type { MemoryCategory } from "@buddy/core";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -188,6 +194,25 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       }
       throw new UsageError("Use 'buddy autonomy off' to revoke daemon consent.");
     }
+
+    case "memory": {
+      if (helpRequested) { writeOut(memoryHelp()); return 0; }
+      return dispatchMemory(rest);
+    }
+    case "remember": {
+      const text = rest.join(" ").trim();
+      if (!text) throw new UsageError("remember requires a fact.");
+      const record = await remember(text, "fact", "cli", process.env);
+      writeOut(`Remembered ${formatMemory(record)}`);
+      return 0;
+    }
+    case "forget": {
+      const query = rest.join(" ").trim();
+      if (!query) throw new UsageError("forget requires an id or a query.");
+      const record = await forgetMemory(query, process.env);
+      writeOut(`Forgotten: ${formatMemory(record)}`);
+      return 0;
+    }
     case "run": {
       if (helpRequested) {
         writeOut(runHelp());
@@ -316,6 +341,59 @@ async function dispatchTask(rest: readonly string[]): Promise<number> {
     return 0;
   }
   throw new UsageError(`Unknown task action '${action}'. Use add, list or done.`);
+}
+
+async function dispatchMemory(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "profile";
+  if (action === "profile") { writeOut(await memoryProfile(process.env)); return 0; }
+  if (action === "add") {
+    const args = parseArgs(rest.slice(1), { value: ["category", "about"] });
+    const category = (optionalValue(args, "category") ?? "fact") as MemoryCategory;
+    if (!MEMORY_CATEGORIES.includes(category)) throw new UsageError(`Category must be one of: ${MEMORY_CATEGORIES.join(", ")}`);
+    const text = args.positionals.join(" ").trim();
+    if (!text) throw new UsageError("memory add requires text.");
+    const about = optionalValue(args, "about");
+    const record = await remember(text, category, about ? `person:${about}` : "cli", process.env);
+    writeOut(`Remembered ${formatMemory(record)}`);
+    return 0;
+  }
+  if (action === "list") {
+    const args = parseArgs(rest.slice(1), { value: ["category"] });
+    const category = optionalValue(args, "category") as MemoryCategory | undefined;
+    const items = await listMemories(category, process.env);
+    writeOut(items.length === 0 ? "Memory is empty." : items.map(formatMemory).join("\n"));
+    return 0;
+  }
+  if (action === "search") {
+    const query = rest.slice(1).join(" ").trim();
+    if (!query) throw new UsageError("memory search requires a query.");
+    const items = await searchMemories(query, 10, process.env);
+    writeOut(items.length === 0 ? "No relevant memory." : items.map(formatMemory).join("\n"));
+    return 0;
+  }
+  if (action === "correct") {
+    const id = rest[1]; const text = rest.slice(2).join(" ").trim();
+    if (!id || !text) throw new UsageError("Use: buddy memory correct <id> <new text>");
+    writeOut(`Corrected ${formatMemory(await correctMemory(id, text, process.env))}`);
+    return 0;
+  }
+  if (action === "forget") {
+    const query = rest.slice(1).join(" ").trim();
+    if (!query) throw new UsageError("memory forget requires an id or query.");
+    writeOut(`Forgotten: ${formatMemory(await forgetMemory(query, process.env))}`);
+    return 0;
+  }
+  if (action === "export") {
+    if (rest[1]) { await exportToFile(rest[1], process.env); writeOut(`Memory exported to ${rest[1]}`); }
+    else writeOut(await exportMemories(process.env));
+    return 0;
+  }
+  if (action === "import") {
+    if (!rest[1]) throw new UsageError("memory import requires a file.");
+    writeOut(`Imported ${await importFromFile(rest[1], process.env)} memory record(s).`);
+    return 0;
+  }
+  throw new UsageError(`Unknown memory action '${action}'. Run 'buddy memory --help'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {

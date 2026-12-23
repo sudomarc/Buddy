@@ -27,6 +27,7 @@ Commands:
   brief      Generate your morning brief now
   journal    Read Buddy's action journal
   task       Your local task list (feeds the brief)
+  memory     Living personal memory: add, search, correct, forget, export
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -216,4 +217,18 @@ its actions, and prepares your morning brief at the configured time
 (default 07:30). Installing asks for one clear consent (--yes);
 'buddy daemon uninstall' or 'buddy autonomy off' revokes it in one
 command and keeps the journal.`;
+}
+
+export function memoryHelp(): string {
+  return `Usage:
+  buddy memory add [--category fact|preference|goal|project|decision|person] [--about Name] <text>
+  buddy memory list [--category X] | search <query> | profile
+  buddy memory correct <id> <new text>
+  buddy memory forget <id-or-query>
+  buddy memory export [file] | import <file>
+  buddy remember <text>   buddy forget <id-or-query>
+
+Durable memory, encrypted at rest, stored on your machine, visible and
+editable. Search ranks by relevance. Only memories relevant to a prompt
+enter the model context, never the whole memory.`;
 }

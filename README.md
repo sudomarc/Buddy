@@ -43,6 +43,8 @@ The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 i
 buddy status                 # daemon state, last activity, next brief
 buddy brief                  # generate the morning brief now
 buddy journal                # readable action journal
+buddy memory add "Lives in Conakry"  # living memory, encrypted at rest
+buddy memory profile          # everything Buddy remembers, editable
 buddy local-ai status`, the exact version). See `docs/RELEASING.md` for the exact procedure and current limits.
 
 ## Requirements
