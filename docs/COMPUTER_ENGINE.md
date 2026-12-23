@@ -62,6 +62,8 @@ Screen contents, browser pages, files and model-generated tool arguments are unt
 
 The provider message contract supports image parts, and the OpenAI-compatible adapter maps base64 image parts to data URLs. The interactive CLI includes a guarded X11-to-vision bridge: it accepts validated PNG captures only, sends them as image content to the configured endpoint, requires explicit per-model `vision` and `tool-calling` declarations, and applies a fresh-observation/one-action gate. Permission modes, emergency stop, one-time approvals and audit behavior are documented in `docs/CLI_TOOLS.md`.
 
+Screenshots larger than 1.5 MiB are losslessly recompressed before upload (dimensions unchanged, so pointer coordinates stay in screen space). If the provider's content safety screening fails on a screenshot, the runtime retries exactly once without the image, replacing it with an honest text note, shows the user a visible degradation notice, journals the event, and clears the capture observation so no computer action is grounded on an image the model never saw. A second failure stops the turn with a clear error; there is no retry loop.
+
 The feature is implemented in the source and exercised by automated tests, but the normal release CI has no real X11 desktop or live vision provider. Therefore the complete native desktop-to-provider experience is not claimed as end-to-end verified. The TUI requires X11, `xdotool`, `wmctrl`, `scrot`, and a visible `yad` stop indicator. Model capability declarations are operator assertions, not provider discovery.
 
 ## Platform strategy

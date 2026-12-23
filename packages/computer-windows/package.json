@@ -1,6 +1,6 @@
 {
   "name": "@buddy/computer-windows",
-  "version": "0.7.22",
+  "version": "0.7.23",
   "private": true,
   "description": "Windows computer controller for BUDDY",
   "type": "module",

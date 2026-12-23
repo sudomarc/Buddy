@@ -21,6 +21,7 @@ import { detectX11ComputerHost, isWaylandSession } from "../computer/detect.js";
 import { formatComputerModelSupportIssue, getComputerModelSupport } from "../computer/model.js";
 import { applyComputerConsentDecision, isComputerConsentGranted } from "../computer/consent.js";
 import { isAuditedTool, recordAuditedDecision, toolActionsLogPath } from "../tool-journal.js";
+import { appendJournal } from "../presence.js";
 
 export interface TuiOptions {
   input: RawInput;
@@ -387,6 +388,16 @@ async function runTurn(
         io.output.write(`${marker} ${line}\n`);
       });
       atLineStart = true;
+      return;
+    }
+    if (event.type === "notice") {
+      ensureLineStart();
+      io.output.write(`${io.styler.danger("  ⚠")} ${event.text}\n`);
+      atLineStart = true;
+      void appendJournal(
+        { action: "provider safety screening", result: "screenshot removed, degraded retry without image", proof: event.text },
+        context.env,
+      ).catch(() => undefined);
       return;
     }
     if (event.type === "final") {
