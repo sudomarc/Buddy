@@ -42,6 +42,7 @@ async function makeFakeX11Env() {
 }
 
 test("/setup declares capabilities for the exact model and persists them", async () => {
+  const MODEL = "nvidia/some-other-model";
   const { env, configDir } = await makeFakeX11Env();
   const output = { value: "" };
   const rawInput = new EventEmitter();
@@ -49,12 +50,12 @@ test("/setup declares capabilities for the exact model and persists them", async
   const state = {
     config: {
       version: 1,
-      provider: "custom",
+      provider: "nvidia",
       model: MODEL,
-      providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
+      providers: { nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
     },
     auth: { version: 1, accounts: {} },
-    providerId: "custom",
+    providerId: "nvidia",
     model: MODEL,
     messages: [],
     editor: { buffer: "", cursor: 0 },
@@ -66,7 +67,7 @@ test("/setup declares capabilities for the exact model and persists them", async
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
-  assert.deepEqual(config.providers.custom.modelCapabilities[MODEL], ["chat", "tool-calling", "vision"]);
+  assert.deepEqual(config.providers.nvidia.modelCapabilities[MODEL], ["chat", "tool-calling", "vision"]);
   assert.equal(config.computer.consent.status, "granted");
   assert.equal(config.computer.mode, "libre");
   assert.match(output.value, /tool-calling.*vision/);
@@ -83,12 +84,12 @@ test("/setup records a denied consent without capabilities changes", async () =>
   const state = {
     config: {
       version: 1,
-      provider: "custom",
+      provider: "nvidia",
       model: MODEL,
-      providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
+      providers: { nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
     },
     auth: { version: 1, accounts: {} },
-    providerId: "custom",
+    providerId: "nvidia",
     model: MODEL,
     messages: [],
     editor: { buffer: "", cursor: 0 },
@@ -100,7 +101,7 @@ test("/setup records a denied consent without capabilities changes", async () =>
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
-  assert.equal(config.providers.custom.modelCapabilities, undefined);
+  assert.equal(config.providers.nvidia.modelCapabilities, undefined);
   assert.equal(config.computer.consent.status, "denied");
   assert.match(output.value, /Contrôle de l'ordinateur désactivé/);
   await rm(configDir, { recursive: true, force: true });
@@ -116,10 +117,10 @@ test("/setup never accepts vision for text-only Nemotron Lightning and removes s
   const state = {
     config: {
       version: 1,
-      provider: "custom",
+      provider: "nvidia",
       model: lightning,
       providers: {
-        custom: {
+        nvidia: {
           baseUrl: "https://integrate.api.nvidia.com/v1",
           modelCapabilities: { [lightning]: ["chat", "tool-calling", "vision"] },
         },
@@ -135,7 +136,7 @@ test("/setup never accepts vision for text-only Nemotron Lightning and removes s
       },
     },
     auth: { version: 1, accounts: {} },
-    providerId: "custom",
+    providerId: "nvidia",
     model: lightning,
     messages: [],
     editor: { buffer: "", cursor: 0 },
@@ -147,7 +148,7 @@ test("/setup never accepts vision for text-only Nemotron Lightning and removes s
   await handleCommand("/setup", context);
 
   const config = await readConfig(env);
-  assert.deepEqual(config.providers.custom.modelCapabilities[lightning], ["chat", "tool-calling"]);
+  assert.deepEqual(config.providers.nvidia.modelCapabilities[lightning], ["chat", "tool-calling"]);
   assert.doesNotMatch(output.value, /Ce modèle peut-il voir ton écran/);
   assert.match(output.value, /text-only/);
   await rm(configDir, { recursive: true, force: true });
@@ -165,9 +166,9 @@ test("/setup on non-interactive io does not prompt", async () => {
     get lines() { return { readLine: async () => "" }; },
   };
   const state = {
-    config: { version: 1, provider: "custom", model: MODEL, providers: { custom: { baseUrl: "https://integrate.api.nvidia.com/v1" } } },
+    config: { version: 1, provider: "nvidia", model: MODEL, providers: { nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1" } } },
     auth: { version: 1, accounts: {} },
-    providerId: "custom",
+    providerId: "nvidia",
     model: MODEL,
     messages: [],
     editor: { buffer: "", cursor: 0 },

@@ -32,8 +32,8 @@ async function setup() {
   const configDir = join(dir, "config");
   await mkdir(configDir, { recursive: true });
   await writeFile(join(configDir, "config.json"), JSON.stringify({
-    version: 1, provider: "custom", model: "model-a",
-    providers: { custom: { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, label: "Test" } },
+    version: 1, provider: "test-provider", model: "model-a",
+    providers: { 'test-provider': { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, label: "Test" } },
   }));
   const env = { ...process.env, BUDDY_CONFIG_DIR: configDir, HOME: dir, BUDDY_API_KEY: "test-key", PATH: process.env.PATH };
   return { dir, env, close: () => new Promise((r) => server.close(r)) };

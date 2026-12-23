@@ -95,7 +95,7 @@ export async function handleCommand(line: string, context: CommandContext): Prom
       printHelp(context);
       return "continue";
     case "/connect":
-      await connectProvider(context);
+      await connectProvider(context, argument);
       return "continue";
     case "/providers":
       printProviders(context);
@@ -200,18 +200,20 @@ function printSession(context: CommandContext): void {
   );
 }
 
-async function connectProvider(context: CommandContext): Promise<void> {
+async function connectProvider(context: CommandContext, argument = ""): Promise<void> {
   const { io, state } = context;
-  const providers = listProviders(state.config);
-  const items: PickerItem[] = providers.map((provider) => ({
-    value: provider.id,
-    label: provider.label,
-    detail: provider.baseUrl || provider.note,
-    ...(provider.id === state.providerId ? { current: true } : {}),
-  }));
-
-  const chosenId = await selectOne("Connect a provider", items, io);
-  if (!chosenId) return;
+  let chosenId: string | undefined = argument || undefined;
+  if (!chosenId) {
+    const providers = listProviders(state.config);
+    const items: PickerItem[] = providers.map((provider) => ({
+      value: provider.id,
+      label: provider.label,
+      detail: provider.baseUrl || provider.note,
+      ...(provider.id === state.providerId ? { current: true } : {}),
+    }));
+    chosenId = await selectOne("Connect a provider", items, io);
+    if (!chosenId) return;
+  }
 
   let provider = resolveProviderDefinition(state.config, chosenId);
   if (!provider) {
@@ -300,7 +302,12 @@ async function connectProvider(context: CommandContext): Promise<void> {
 
   state.providerId = provider.id;
   state.config.provider = provider.id;
-  if (state.model) state.config.model = state.model;
+  if (provider.defaultModel) {
+    state.model = provider.defaultModel;
+    state.config.model = provider.defaultModel;
+  } else if (state.model) {
+    state.config.model = state.model;
+  }
   await context.persist();
   io.output.write(`${io.styler.accent(`Provider set to ${provider.id}.`)}\n`);
 
@@ -697,10 +704,12 @@ async function switchProvider(context: CommandContext, argument: string): Promis
   }
   state.providerId = provider.id;
   state.config.provider = provider.id;
-  state.model = undefined;
-  state.config.model = undefined;
+  state.model = provider.defaultModel;
+  state.config.model = provider.defaultModel;
   await context.persist();
-  io.output.write(`${io.styler.accent(`Provider set to ${provider.id}.`)} ${io.styler.muted("Run /models to pick a model.")}\n`);
+  io.output.write(`${io.styler.accent(`Provider set to ${provider.id}.`)} ${io.styler.muted(
+    provider.defaultModel ? `Default model: ${provider.defaultModel}. Run /models to change it.` : "Run /models to pick a model.",
+  )}\n`);
 }
 
 const MODE_DESCRIPTIONS: Record<ComputerMode, string> = {

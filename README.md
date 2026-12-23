@@ -59,14 +59,18 @@ buddy                    # interactive terminal interface
 buddy analyze             # read-only report on this computer, with proposals
 buddy local-ai setup      # install a local Qwen3-VL model (strictly optional)
 buddy local-ai status     # inspect the local runtime
-buddy auth login openai  # store a provider key (hidden input)
+buddy auth login nvidia  # store your NVIDIA key (hidden input; or set NVIDIA_API_KEY)
 buddy auth list          # show stored credentials (fingerprints only)
 buddy providers          # list the providers you can use
 buddy models             # list the models of the active provider
 buddy run "what time is it?"
+buddy reset --dry-run    # factory reset: show exactly what would be erased
 ```
 
-Inside the terminal interface: `/connect` chooses a provider and stores its key,
+NVIDIA is an official provider (`https://integrate.api.nvidia.com/v1`, default model
+`nvidia/nemotron-3.5-super-vl-120b-a12b`); a legacy `custom` config pointing at
+NVIDIA migrates automatically, model and credential included. Inside the
+terminal interface: `/connect` chooses a provider and stores its key,
 `/models` chooses a model, `/provider` and `/model` switch directly, `/key`
 shows which credential is active, `/session` shows the session, `/clear` resets
 the conversation and `/quit` leaves. Without a terminal the same commands are

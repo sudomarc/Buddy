@@ -24,6 +24,7 @@ import {
   companionHelp,
   initiativeHelp,
   providersHelp,
+  resetHelp,
   runHelp,
   tuiHelp,
   writeErr,
@@ -36,6 +37,7 @@ import { installAndStartLocalAi, getLocalAiStatus, installLocalAiProviderConfig,
 import { validateEnvName } from "./runtime.js";
 import { resolveDisplayForCli } from "./display.js";
 import { runPrompt } from "./run.js";
+import { runReset } from "./reset.js";
 import { collectAnalyzeSnapshot, formatAnalyzeReport, proposalsForSnapshot } from "./analyze.js";
 import { runTui } from "./tui/app.js";
 import {
@@ -114,6 +116,20 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       const args = parseArgs(rest);
       if (args.positionals.length > 0) throw new UsageError("providers does not accept positional arguments.");
       return runProviders();
+    }
+    case "reset": {
+      if (helpRequested) {
+        writeOut(resetHelp());
+        return 0;
+      }
+      const args = parseArgs(rest, { boolean: ["yes", "dry-run", "keep-local-ai"] });
+      if (args.positionals.length > 0) throw new UsageError("reset does not accept positional arguments.");
+      return runReset({
+        yes: args.switches.has("yes"),
+        dryRun: args.switches.has("dry-run"),
+        keepLocalAi: args.switches.has("keep-local-ai"),
+        env: process.env,
+      });
     }
     case "doctor": {
       if (helpRequested) {
@@ -888,6 +904,7 @@ async function dispatchAuth(rest: readonly string[]): Promise<number> {
 
 async function runProviders(): Promise<number> {
   const config = await readConfig(process.env);
+  for (const notice of config.migrationNotices ?? []) writeErr(notice);
   for (const provider of listProviders(config)) {
     const endpoint = provider.baseUrl || "no endpoint configured";
     writeOut(`${provider.id}\t${provider.label}\t${endpoint}`);
