@@ -78,7 +78,10 @@ function isTransientProviderError(error: unknown): boolean {
   // A timeout already burned the full deadline; retrying multiplies the
   // silent wait. Fail clearly instead and let the user decide.
   if (/timed out/i.test(message)) return false;
-  const status = error instanceof ProviderError ? error.status : undefined;
+  const rawStatus = error instanceof ProviderError
+    ? error.status
+    : (error as { status?: unknown } | null)?.status;
+  const status = typeof rawStatus === "number" ? rawStatus : undefined;
   return status === undefined || status >= 500 || /safety|screening|temporar/i.test(message);
 }
 
