@@ -19,6 +19,7 @@ import {
   presenceHelp,
   memoryHelp,
   voiceHelp,
+  connectorHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -49,6 +50,12 @@ import {
   formatVoiceStatus, handleVoiceIntent, readVoiceConfig, recordAudio, speak,
   stopSpeaking, transcribeFile, voiceStatus, wakeWordHeard, writeVoiceConfig,
 } from "./voice.js";
+import {
+  calendarAdd, calendarFindSlot, calendarList, connectConnector, connectorStatus,
+  disconnectConnector, githubCreatePr, githubIssues, mailDraft, mailList,
+  mailSendDraft, remoteTasks, shellRun, webFetch, webScreenshot,
+  type ConnectorId,
+} from "./connectors.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -242,6 +249,19 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
         await recordAudio(Number(optionalValue(args, "seconds") ?? 5),
           `${process.env.BUDDY_CONFIG_DIR ?? "/tmp"}/listen-${Date.now()}.wav`, process.env);
       writeOut(await transcribeFile(file, process.env));
+      return 0;
+    }
+
+    case "connector": case "mail": case "calendar": case "github": case "web": case "tasks-remote": {
+      if (helpRequested) { writeOut(connectorHelp()); return 0; }
+      return dispatchConnectors(command, rest);
+    }
+    case "shell": {
+      if (helpRequested) { writeOut(connectorHelp()); return 0; }
+      const args = parseArgs(rest, { boolean: ["yes"] });
+      const commandText = args.positionals.join(" ").trim();
+      if (!commandText) throw new UsageError("shell requires a command.");
+      writeOut(await shellRun(commandText, args.switches.has("yes"), process.env));
       return 0;
     }
     case "run": {
@@ -496,6 +516,93 @@ async function dispatchVoice(rest: readonly string[]): Promise<number> {
     return 0;
   }
   throw new UsageError(`Unknown voice action '${action}'. Run 'buddy voice --help'.`);
+}
+
+async function dispatchConnectors(command: string, rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "list";
+  if (command === "connector") {
+    if (action === "list" || action === "status") { writeOut(await connectorStatus(process.env)); return 0; }
+    if (action === "connect") {
+      const id = rest[1] as ConnectorId;
+      const args = parseArgs(rest.slice(2), { boolean: ["yes"], value: ["base-url", "token-env"] });
+      const tokenEnv = optionalValue(args, "token-env");
+      const state = await connectConnector(id, {
+        yes: args.switches.has("yes"),
+        ...(optionalValue(args, "base-url") ? { baseUrl: optionalValue(args, "base-url") } : {}),
+        ...(tokenEnv && process.env[tokenEnv] ? { token: process.env[tokenEnv] } : {}),
+      }, process.env);
+      writeOut(`Connected ${id} (${state.baseUrl}). Revoke: buddy connector disconnect ${id}`);
+      return 0;
+    }
+    if (action === "disconnect") {
+      await disconnectConnector(rest[1] as ConnectorId, process.env);
+      writeOut(`Disconnected ${rest[1]}. Consent revoked, token removed.`);
+      return 0;
+    }
+    throw new UsageError("Use: buddy connector list|connect|disconnect");
+  }
+  if (command === "mail") {
+    if (action === "list") {
+      const args = parseArgs(rest.slice(1), { value: ["max"] });
+      writeOut(await mailList(Number(optionalValue(args, "max") ?? 10), process.env));
+      return 0;
+    }
+    if (action === "draft") {
+      const args = parseArgs(rest.slice(1), { value: ["to", "subject", "body"] });
+      writeOut(await mailDraft({
+        to: optionalValue(args, "to") ?? "", subject: optionalValue(args, "subject") ?? "",
+        body: optionalValue(args, "body") ?? "",
+      }, process.env));
+      return 0;
+    }
+    if (action === "send-draft") {
+      const args = parseArgs(rest.slice(1), { boolean: ["yes"] });
+      writeOut(await mailSendDraft(args.positionals[0] ?? "", args.switches.has("yes"), process.env));
+      return 0;
+    }
+    throw new UsageError("Use: buddy mail list|draft|send-draft");
+  }
+  if (command === "calendar") {
+    if (action === "list") { writeOut(await calendarList(process.env)); return 0; }
+    if (action === "slot") {
+      const args = parseArgs(rest.slice(1), { value: ["minutes"] });
+      writeOut(await calendarFindSlot(Number(optionalValue(args, "minutes") ?? 60), process.env));
+      return 0;
+    }
+    if (action === "add") {
+      const args = parseArgs(rest.slice(1), { value: ["title", "start", "end"] });
+      writeOut(await calendarAdd({
+        title: optionalValue(args, "title") ?? "", start: optionalValue(args, "start") ?? "",
+        end: optionalValue(args, "end") ?? "",
+      }, process.env));
+      return 0;
+    }
+    throw new UsageError("Use: buddy calendar list|slot|add");
+  }
+  if (command === "tasks-remote") { writeOut(await remoteTasks(process.env)); return 0; }
+  if (command === "github") {
+    if (action === "issues") { writeOut(await githubIssues(rest[1] ?? "", process.env)); return 0; }
+    if (action === "pr") {
+      const args = parseArgs(rest.slice(1), { value: ["repo", "title", "head", "base", "body"] });
+      writeOut(await githubCreatePr({
+        repo: optionalValue(args, "repo") ?? "", title: optionalValue(args, "title") ?? "",
+        head: optionalValue(args, "head") ?? "", base: optionalValue(args, "base") ?? "main",
+        body: optionalValue(args, "body") ?? "",
+      }, process.env));
+      return 0;
+    }
+    throw new UsageError("Use: buddy github issues|pr");
+  }
+  if (command === "web") {
+    if (action === "fetch") { writeOut(await webFetch(rest[1] ?? "", process.env)); return 0; }
+    if (action === "shot") {
+      const args = parseArgs(rest.slice(1), { value: ["out"] });
+      writeOut(await webScreenshot(args.positionals[0] ?? "", optionalValue(args, "out") ?? "buddy-shot.png", process.env));
+      return 0;
+    }
+    throw new UsageError("Use: buddy web fetch|shot");
+  }
+  throw new UsageError(`Unknown command '${command}'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
