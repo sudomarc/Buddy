@@ -26,7 +26,7 @@ const COMPLETE_CLI = `#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("buddy 0.7.13"); process.exit(0); }
 if (args[0] === "--help") {
-  console.log("Commands:\\n  analyze    Report\\n  local-ai   Local model\\n  daemon     Presence\\n  status     State\\n  brief      Brief\\n  journal    Journal\\n  memory     Memory\\n  voice      Voice\\n  speak      Speak\\n  listen     Listen\\n  connector  Connect\\n  mail       Mail\\n  calendar   Calendar\\n  github     GitHub\\n  web        Web\\n  shell      Shell\\n  mission    Mission\\n  companion  Phone\\n  approval   Approval\\n  initiative Initiative");
+  console.log("Commands:\\n  analyze    Report\\n  local-ai   Local model\\n  daemon     Presence\\n  status     State\\n  brief      Brief\\n  journal    Journal\\n  memory     Memory\\n  voice      Voice\\n  speak      Speak\\n  listen     Listen\\n  connector  Connect\\n  mail       Mail\\n  calendar   Calendar\\n  github     GitHub\\n  web        Web\\n  shell      Shell\\n  mission    Mission\\n  companion  Phone\\n  approval   Approval\\n  initiative Initiative\\n  reset      Factory reset");
   process.exit(0);
 }
 if (args[0] === "analyze" && args[1] === "--help") {
@@ -48,6 +48,8 @@ if (args[0] === "connector") { console.log("mail: never"); process.exit(0); }
 if (args[0] === "voice") { console.log("Speech-to-text: provider"); process.exit(0); }
 if (args[0] === "memory") { console.log("Memory is empty."); process.exit(0); }
 if (args[0] === "journal") { console.log("Journal is empty."); process.exit(0); }
+if (args[0] === "providers") { console.log("nvidia\\tNVIDIA\\thttps://integrate.api.nvidia.com/v1"); process.exit(0); }
+if (args[0] === "reset" && args[1] === "--dry-run") { console.log("SUPPRIMER  /tmp/buddy\\nDry-run : rien n'a été supprimé"); process.exit(0); }
 console.error("Unknown command '" + args[0] + "'.");
 process.exit(1);
 `;

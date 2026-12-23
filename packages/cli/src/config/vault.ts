@@ -1,6 +1,6 @@
 import { createCredentialVaultService, type CredentialVaultService, type FileVaultConfig } from "@buddy/core";
 import { authPath } from "./paths.js";
-import { clearAuth, readAuth, type AuthStore } from "./store.js";
+import { clearAuth, readAuth, readConfig, writeConfig, type AuthStore } from "./store.js";
 
 export function credentialVaultConfig(env: NodeJS.ProcessEnv = process.env): FileVaultConfig {
   return { authPath: authPath(env), dirMode: 0o700, fileMode: 0o600 };
@@ -72,6 +72,56 @@ export async function loadVaultAuth(
     }
   } catch {
     warning = warning ?? "The OS keyring could not be read. Saved credentials are unavailable for this session."; 
+  }
+
+  // Legacy `custom` provider retirement: move its credential to the official
+  // NVIDIA provider when the config migration flagged it, or signal that the
+  // credential is kept intact when `custom` pointed somewhere else. A key is
+  // never silently dropped or overwritten.
+  try {
+    const config = await readConfig(env);
+    if (config.pendingCredentialMigration === "custom-to-nvidia") {
+      const legacyAccount = auth.accounts.custom;
+      if (!legacyAccount) {
+        // No custom credential in the vault. Only clear the flag when no
+        // legacy auth.json entry is still waiting for a usable vault.
+        const legacyFile = await readAuth(env).catch(() => undefined);
+        if (!legacyFile?.accounts.custom) {
+          const { pendingCredentialMigration: _done, ...rest } = config;
+          await writeConfig(rest, env).catch(() => undefined);
+        }
+      } else if (!auth.accounts.nvidia) {
+        await vault.storeCredential({
+          id: "nvidia",
+          label: "NVIDIA",
+          secret: legacyAccount.key,
+          metadata: { provider: "nvidia", migratedFrom: "custom" },
+          createdAt: legacyAccount.createdAt || new Date().toISOString(),
+          updatedAt: legacyAccount.updatedAt || new Date().toISOString(),
+        });
+        const verified = await vault.getCredential("nvidia");
+        if (!verified || verified.secret !== legacyAccount.key) {
+          throw new Error("Credential read-back verification failed.");
+        }
+        await vault.deleteCredential("custom");
+        auth.accounts.nvidia = { ...legacyAccount, providerId: "nvidia", label: "NVIDIA" };
+        delete auth.accounts.custom;
+        migrated.push("custom->nvidia");
+        const { pendingCredentialMigration: _done, ...rest } = config;
+        await writeConfig(rest, env).catch(() => undefined);
+      } else {
+        warning = warning
+          ?? "Un credential « custom » et un credential NVIDIA existent tous les deux : les deux sont conservés. "
+          + "Supprime celui en trop avec 'buddy auth logout custom'.";
+      }
+    } else if (config.providers?.custom && auth.accounts.custom) {
+      warning = warning
+        ?? "Le credential de l'ancien provider « custom » est conservé intact dans le coffre "
+        + "(visible dans 'buddy auth list', supprimable avec 'buddy auth logout custom').";
+    }
+  } catch {
+    warning = warning
+      ?? "La migration du credential « custom » vers NVIDIA n'a pas pu se faire ; la clé est conservée intacte.";
   }
 
   return { auth, ...(warning ? { warning } : {}), migrated };

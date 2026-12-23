@@ -85,11 +85,11 @@ Add `modelCapabilities` to the existing provider entry without replacing its cur
 ```json
 {
   "version": 1,
-  "provider": "custom",
+  "provider": "nvidia",
   "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "providers": {
-    "custom": {
-      "baseUrl": "KEEP_YOUR_EXISTING_BASE_URL",
+    "nvidia": {
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
       "modelCapabilities": {
         "nvidia/nemotron-3.5-super-vl-120b-a12b": ["chat", "tool-calling", "vision"]
       }

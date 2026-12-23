@@ -28,7 +28,7 @@ test("applyModelCapabilities stores capabilities for one exact model without tou
   const config = {
     version: 1,
     providers: {
-      custom: {
+      "example-provider": {
         baseUrl: "https://api.example.test/v1",
         modelCapabilities: {
           "model-a": ["chat"],
@@ -36,12 +36,12 @@ test("applyModelCapabilities stores capabilities for one exact model without tou
       },
     },
   };
-  const updated = applyModelCapabilities(config, "custom", "model-b", "https://api.example.test/v1", ["chat", "tool-calling", "vision"]);
-  assert.deepEqual(updated.providers.custom.modelCapabilities["model-a"], ["chat"]);
-  assert.deepEqual(updated.providers.custom.modelCapabilities["model-b"], ["chat", "tool-calling", "vision"]);
+  const updated = applyModelCapabilities(config, "example-provider", "model-b", "https://api.example.test/v1", ["chat", "tool-calling", "vision"]);
+  assert.deepEqual(updated.providers["example-provider"].modelCapabilities["model-a"], ["chat"]);
+  assert.deepEqual(updated.providers["example-provider"].modelCapabilities["model-b"], ["chat", "tool-calling", "vision"]);
   // original untouched
-  assert.deepEqual(config.providers.custom.modelCapabilities["model-a"], ["chat"]);
-  assert.equal(config.providers.custom.modelCapabilities["model-b"], undefined);
+  assert.deepEqual(config.providers["example-provider"].modelCapabilities["model-a"], ["chat"]);
+  assert.equal(config.providers["example-provider"].modelCapabilities["model-b"], undefined);
 });
 
 test("applyModelCapabilities creates a provider entry when none exists", () => {

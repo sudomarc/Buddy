@@ -36,8 +36,8 @@ test('the interactive interface drives the pickers, key entry and a streaming tu
   const directory = await mkdtemp(join(tmpdir(), 'buddy-pty-'));
   await writeFile(join(directory, 'config.json'), `${JSON.stringify({
     version: 1,
-    provider: 'custom',
-    providers: { custom: { baseUrl: provider.baseUrl, label: 'Test provider' } },
+    provider: 'test-provider',
+    providers: { 'test-provider': { baseUrl: provider.baseUrl, label: 'Test provider' } },
     computer: { mode: 'demande', consent: { status: 'denied', decidedAt: '2026-01-01T00:00:00.000Z', version: 1, scope: 'x11-local' } },
   }, null, 2)}\n`, 'utf8');
 
@@ -144,7 +144,7 @@ process.exit(2);
     assert.match(plain, /Saved credential for Test provider/);
     assert.match(plain, /Hello there\./);
     assert.match(plain, /Done · 1 step/);
-    assert.equal(plain.includes("custom/model-a"), false);
+    assert.equal(plain.includes("test-provider/model-a"), false);
     assert.equal(output.includes('sk-secret-value'), false, 'the key must never be echoed');
 
     const config = JSON.parse(await readFile(join(directory, 'config.json'), 'utf8'));

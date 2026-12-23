@@ -56,6 +56,9 @@ export async function runTui(options: TuiOptions): Promise<number> {
   let credentialVault: Awaited<ReturnType<typeof openCredentialVault>> | undefined;
   try {
     const config = await readConfig(env);
+    for (const notice of config.migrationNotices ?? []) {
+      output.write(styler.muted(notice) + "\n");
+    }
     let auth = emptyAuthStore();
     try {
       credentialVault = await openCredentialVault(env);

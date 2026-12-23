@@ -61,7 +61,13 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
   if (providerId) {
     const resolved = resolveProviderDefinition(config, providerId);
     if (!resolved) {
-      const known = [...(config.providers ? Object.keys(config.providers) : []), "openai"].join(", ");
+      if (providerId === "custom") {
+        throw new UsageError(
+          "The 'custom' provider was retired. NVIDIA is now an official provider: "
+          + "run 'buddy auth login nvidia' (or set NVIDIA_API_KEY), then use --provider nvidia.",
+        );
+      }
+      const known = [...(config.providers ? Object.keys(config.providers).filter((id) => id !== "custom") : []), "openai", "nvidia"].join(", ");
       throw new UsageError(`Unknown provider '${providerId}'. Known providers: ${known}.`);
     }
     provider = request.baseUrl ? { ...resolved, baseUrl: request.baseUrl } : resolved;
@@ -77,8 +83,10 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
       protocol: "openai-compatible",
     };
   } else {
+    const notice = config.migrationNotices?.join(" ");
     throw new UsageError(
-      "No provider is configured. Run 'buddy auth login' to store one, or pass --base-url.",
+      (notice ? `${notice} ` : "")
+      + "No provider is configured. Run 'buddy auth login' to store one, or pass --base-url.",
     );
   }
 
@@ -122,7 +130,7 @@ export async function resolveTarget(request: TargetRequest): Promise<ResolvedTar
       break;
   }
 
-  const model = request.model ?? config.model;
+  const model = request.model ?? config.model ?? provider.defaultModel;
   if (request.requireModel && !model) {
     throw new UsageError("No model is selected. Run 'buddy models' to choose one, or pass --model.");
   }

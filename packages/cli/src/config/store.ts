@@ -37,6 +37,15 @@ export interface BuddyConfig {
   providers?: Record<string, CustomProvider>;
   /** Native desktop control settings. Absent means no explicit consent/mode yet. */
   computer?: { mode: ComputerMode; consent?: ComputerConsent };
+  /**
+   * Set when a legacy `custom` provider pointed at NVIDIA and was migrated to
+   * the official `nvidia` provider, until any `custom` credential in the OS
+   * vault has been migrated (or confirmed absent). Persisted on purpose: the
+   * vault may be locked on the first launch after the upgrade.
+   */
+  pendingCredentialMigration?: "custom-to-nvidia";
+  /** Transient migration messages for the current launch. Never persisted. */
+  migrationNotices?: string[];
 }
 
 /** One saved provider credential. */
@@ -60,11 +69,84 @@ const AUTH_FILE_MODE = 0o600;
 const CONFIG_FILE_MODE = 0o644;
 const CONFIG_DIR_MODE = 0o700;
 
+export const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
+
+function isNvidiaEndpoint(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl);
+    return url.hostname === "integrate.api.nvidia.com"
+      && (url.pathname === "/v1" || url.pathname === "/v1/");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Retires the legacy `custom` provider.
+ *
+ * A `custom` entry pointing at NVIDIA becomes the official `nvidia`
+ * provider, keeping the model and declared capabilities, and flags the
+ * credential for migration in the vault. A `custom` entry pointing anywhere
+ * else is preserved in the file (never silently dropped) but is no longer
+ * selectable: the active provider returns to unconfigured with a clear
+ * notice, and any `custom` credential stays intact in the vault.
+ */
+export function migrateLegacyCustomProvider(config: BuddyConfig): { config: BuddyConfig; changed: boolean } {
+  const notices: string[] = [...(config.migrationNotices ?? [])];
+  const legacy = config.providers?.custom;
+  let changed = false;
+  const next: BuddyConfig = { ...config };
+
+  if (legacy && isNvidiaEndpoint(legacy.baseUrl)) {
+    const providers = { ...(next.providers ?? {}) };
+    const existing = providers.nvidia;
+    providers.nvidia = {
+      baseUrl: existing?.baseUrl ?? NVIDIA_BASE_URL,
+      ...(existing?.label ? { label: existing.label } : {}),
+      ...((legacy.modelCapabilities || existing?.modelCapabilities)
+        ? { modelCapabilities: { ...(legacy.modelCapabilities ?? {}), ...(existing?.modelCapabilities ?? {}) } }
+        : {}),
+    };
+    delete providers.custom;
+    next.providers = providers;
+    if (next.provider === "custom") next.provider = "nvidia";
+    next.pendingCredentialMigration = "custom-to-nvidia";
+    notices.push("Ancien provider « custom » migré vers le provider officiel NVIDIA (modèle conservé).");
+    changed = true;
+  } else if (legacy) {
+    if (next.provider === "custom") {
+      delete next.provider;
+      delete next.model;
+      changed = true;
+    }
+    notices.push(
+      `L'ancien provider « custom » (${legacy.baseUrl}) a été retiré : aucun provider n'est sélectionné. `
+      + "Son entrée est conservée dans config.json et son credential éventuel reste intact dans le coffre ; "
+      + "choisis un provider officiel avec /connect ou 'buddy auth login'.",
+    );
+  } else if (next.provider === "custom") {
+    delete next.provider;
+    delete next.model;
+    notices.push("L'ancien provider « custom » a été retiré : aucun provider n'est sélectionné. Choisis-en un avec /connect ou 'buddy auth login'.");
+    changed = true;
+  }
+
+  if (notices.length > 0) next.migrationNotices = notices;
+  return { config: next, changed };
+}
+
 export async function readConfig(env: NodeJS.ProcessEnv = process.env): Promise<BuddyConfig> {
   const path = configPath(env);
   const raw = await readOptional(path);
   if (raw === undefined) return { version: 1 };
-  return validateConfig(parseJson(raw, path), path);
+  const { config, changed } = migrateLegacyCustomProvider(validateConfig(parseJson(raw, path), path));
+  if (changed) {
+    // Persist the migration so the next launch starts clean. A read-only
+    // config directory must not break startup: the in-memory config is
+    // already migrated for this session.
+    await writeConfig(config, env).catch(() => undefined);
+  }
+  return config;
 }
 
 export async function writeConfig(config: BuddyConfig, env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -227,6 +309,12 @@ function validateConfig(value: unknown, path: string): BuddyConfig {
       };
     }
     config.computer = computer;
+  }
+  if (value.pendingCredentialMigration !== undefined) {
+    if (value.pendingCredentialMigration !== "custom-to-nvidia") {
+      throw new ConfigError(`'${path}' has an invalid 'pendingCredentialMigration' value.`);
+    }
+    config.pendingCredentialMigration = "custom-to-nvidia";
   }
   return config;
 }

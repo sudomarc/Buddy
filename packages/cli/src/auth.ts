@@ -63,6 +63,12 @@ export async function runAuthLogin(options: AuthLoginOptions): Promise<number> {
       throw new Error("The OS keyring did not return the credential unchanged; no plaintext fallback was used.");
     }
 
+    if (!config.provider || (config.provider === provider.id && !config.model && provider.defaultModel)) {
+      config.provider = provider.id;
+      if (provider.defaultModel && !config.model) config.model = provider.defaultModel;
+      await writeConfig(config, options.env).catch(() => undefined);
+    }
+
     const result = { provider: provider.id, label: provider.label, type: "api-key", fingerprint: fingerprint(key), savedAt: now };
     if (options.json) writeOut(JSON.stringify(result, null, 2));
     else {

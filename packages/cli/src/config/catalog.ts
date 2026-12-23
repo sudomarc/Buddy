@@ -25,6 +25,8 @@ export interface ProviderDefinition {
   protocol: ProviderProtocol;
   /** Explicit per-model capability overrides; nothing is inferred from model names. */
   modelCapabilities?: Record<string, ModelCapability[]>;
+  /** Model selected by default when this provider is chosen and none is set. */
+  defaultModel?: string;
 }
 
 export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
@@ -119,6 +121,20 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     protocol: "openai-compatible",
   },
   {
+    id: "nvidia",
+    label: "NVIDIA",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    env: ["NVIDIA_API_KEY"],
+    requiresKey: true,
+    local: false,
+    note: "integrate.api.nvidia.com/v1",
+    protocol: "openai-compatible",
+    defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    modelCapabilities: {
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": ["chat", "tool-calling", "vision"],
+    },
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     baseUrl: "http://127.0.0.1:11434/v1",
@@ -146,16 +162,6 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
     requiresKey: false,
     local: true,
     note: "Local OpenAI-compatible server.",
-    protocol: "openai-compatible",
-  },
-  {
-    id: "custom",
-    label: "Custom endpoint",
-    baseUrl: "",
-    env: [],
-    requiresKey: false,
-    local: false,
-    note: "Any OpenAI-compatible base URL.",
     protocol: "openai-compatible",
   },
 ];

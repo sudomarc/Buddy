@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell", "mission", "companion", "approval", "initiative"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell", "mission", "companion", "approval", "initiative", "reset"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -88,11 +88,6 @@ check("analyze --help", ["analyze", "--help"], (out) =>
 check("local-ai status", ["local-ai", "status"], (out) =>
   /^Installed: /m.test(out) ? undefined : "local-ai status does not report install state");
 
-if (failures.length > 0) {
-  console.error(`\nAnnounced-commands check FAILED (${failures.length}): the shipped CLI does not contain what the release announces.`);
-  process.exit(1);
-}
-console.log("\nOK: shipped CLI contains the announced commands (analyze, local-ai status, version).");
 
 check("daemon --help", ["daemon", "--help"], (out) =>
   /buddy daemon install/.test(out) ? undefined : "daemon help does not describe install");
@@ -117,3 +112,18 @@ check("companion devices", ["companion", "devices"], (out) =>
 
 check("initiative stats", ["initiative", "stats"], (out) =>
   /Check-ins:/.test(out) ? undefined : "initiative stats does not report check-ins");
+
+check("providers lists NVIDIA and not custom", ["providers"], (out) => {
+  if (!/^nvidia\tNVIDIA\thttps:\/\/integrate\.api\.nvidia\.com\/v1/m.test(out)) return "providers does not list official NVIDIA";
+  if (/^custom\t/m.test(out)) return "providers still lists the retired custom provider";
+  return undefined;
+});
+
+check("reset --dry-run", ["reset", "--dry-run"], (out) =>
+  /Dry-run/.test(out) && /SUPPRIMER/.test(out) ? undefined : "reset --dry-run does not list what would be erased");
+
+if (failures.length > 0) {
+  console.error(`\nAnnounced-commands check FAILED (${failures.length}): the shipped CLI does not contain what the release announces.`);
+  process.exit(1);
+}
+console.log("\nOK: shipped CLI contains the announced commands (analyze, local-ai status, providers, reset, version).");

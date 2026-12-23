@@ -1,6 +1,6 @@
 {
   "name": "@buddy/desktop",
-  "version": "0.7.21",
+  "version": "0.7.22",
   "private": true,
   "description": "BUDDY Desktop Application",
   "type": "module",

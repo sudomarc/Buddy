@@ -42,6 +42,7 @@ Commands:
   approval   Request a decision from your phone
   initiative Framed initiative: scan, rate, configure check-ins
   run        Send a prompt to an OpenAI-compatible provider
+  reset      Factory reset: erase all Buddy state (confirmation required)
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
   version    Print the BUDDY version
@@ -107,18 +108,40 @@ Actions:
 
 Options:
   --provider <id>    Provider to use (otherwise an interactive picker)
-  --base-url <url>   Endpoint for a provider without a built-in one
+  --base-url <url>   Override the provider endpoint
   --key-stdin        Read the key from standard input (for scripts)
   --json             Print JSON
-  -h, --help         Show this help`;
+  -h, --help         Show this help
+
+Examples:
+  buddy auth login nvidia   Store your NVIDIA key (or set NVIDIA_API_KEY)`;
 }
 
 export function providersHelp(): string {
   return `Usage:
   buddy providers
 
-Lists the providers BUDDY can talk to. Every provider speaks the
-OpenAI-compatible chat-completions protocol.`;
+Lists the providers BUDDY can talk to, NVIDIA included
+(https://integrate.api.nvidia.com/v1, key from the OS keyring or the
+NVIDIA_API_KEY environment variable, default model
+nvidia/nemotron-3.5-super-vl-120b-a12b).`;
+}
+
+export function resetHelp(): string {
+  return `Usage:
+  buddy reset [--dry-run] [--yes] [--keep-local-ai]
+
+Réinitialisation d'usine : supprime tout l'état de Buddy — configuration,
+mémoire, journal, missions, connecteurs et consentements, voix, appareils
+appairés, autonomie, service daemon, données CLI et credentials du coffre
+du système quand il est accessible. Le paquet installé n'est pas touché et
+aucun fichier hors des dossiers Buddy n'est supprimé.
+
+Sans --yes, Buddy affiche le plan exact et demande de taper RESET.
+  --dry-run        Liste exactement ce qui serait supprimé, sans rien toucher
+  --yes            Confirme sans question (scripts)
+  --keep-local-ai  Garde le modèle IA locale téléchargé (plusieurs Go) ;
+                   par défaut il est supprimé aussi`;
 }
 
 export function runHelp(): string {

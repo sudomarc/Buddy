@@ -46,7 +46,7 @@ test("known text-only Nemotron Lightning cannot be declared vision-capable", () 
   assert.deepEqual(support.unsupported, ["vision"]);
   assert.match(support.limitation, /text-only/i);
   const message = formatComputerModelSupportIssue(
-    "custom",
+    "nvidia",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     support.missing,
   );

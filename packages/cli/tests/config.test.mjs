@@ -151,29 +151,29 @@ test('per-model capabilities are persisted and resolved without inferring from m
   const capabilities = ['chat', 'tool-calling', 'vision'];
   await writeConfig({
     version: 1,
-    provider: 'custom',
+    provider: 'nvidia',
     model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
     providers: {
-      custom: {
-        baseUrl: 'https://provider.example.test/v1',
+      nvidia: {
+        baseUrl: 'https://integrate.api.nvidia.com/v1',
         modelCapabilities: { 'nvidia/nemotron-3.5-super-vl-120b-a12b': capabilities },
       },
     },
   }, env);
   const config = await readConfig(env);
-  const provider = resolveProviderDefinition(config, 'custom');
+  const provider = resolveProviderDefinition(config, 'nvidia');
   assert.deepEqual(provider.modelCapabilities['nvidia/nemotron-3.5-super-vl-120b-a12b'], capabilities);
-  assert.deepEqual(listProviders(config).find((entry) => entry.id === 'custom').modelCapabilities['nvidia/nemotron-3.5-super-vl-120b-a12b'], capabilities);
+  assert.deepEqual(listProviders(config).find((entry) => entry.id === 'nvidia').modelCapabilities['nvidia/nemotron-3.5-super-vl-120b-a12b'], capabilities);
 });
 
 test('configuration rejects unknown or malformed model capabilities', async () => {
   const { env } = await tempConfigDir();
   await assert.rejects(writeConfig({
     version: 1,
-    providers: { custom: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: { model: ['vision-ish'] } } },
+    providers: { nvidia: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: { model: ['vision-ish'] } } },
   }, env), /invalid capabilities/i);
   await assert.rejects(writeConfig({
     version: 1,
-    providers: { custom: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: [] } },
+    providers: { nvidia: { baseUrl: 'https://provider.example.test/v1', modelCapabilities: [] } },
   }, env), /invalid modelCapabilities/i);
 });

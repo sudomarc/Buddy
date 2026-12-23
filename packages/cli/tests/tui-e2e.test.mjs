@@ -129,16 +129,16 @@ async function writeProfile(directory, { baseUrl, model = 'test-model', key }) {
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'config.json'), `${JSON.stringify({
     version: 1,
-    provider: 'custom',
+    provider: 'test-provider',
     model,
-    providers: { custom: { baseUrl, label: 'Test provider' } },
+    providers: { 'test-provider': { baseUrl, label: 'Test provider' } },
   }, null, 2)}\n`, 'utf8');
   if (key !== undefined) {
     await writeFile(join(directory, 'auth.json'), `${JSON.stringify({
       version: 1,
       accounts: {
-        custom: {
-          providerId: 'custom',
+        'test-provider': {
+          providerId: 'test-provider',
           label: 'Test provider',
           type: 'api-key',
           key,
@@ -172,7 +172,7 @@ test('the terminal interface runs a streaming turn against the configured provid
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Hello from BUDDY\./);
     assert.match(result.stdout, /Done · 1 step/);
-    assert.equal(result.stdout.includes('custom/test-model'), false);
+    assert.equal(result.stdout.includes('test-provider/test-model'), false);
     assert.equal(provider.requests.length, 1);
     assert.equal(provider.requests[0].authorization, 'Bearer sk-test-key');
     assert.equal(provider.requests[0].body.model, 'test-model');
@@ -234,7 +234,7 @@ test('auth list shows the fingerprint but never the key', async () => {
   const result = await runCli(['auth', 'list'], { env });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout.includes('sk-list-secret'), false);
-  assert.match(result.stdout, /custom\s+Test provider\tos-keyring\tsha256:[0-9a-f]{12}/);
+  assert.match(result.stdout, /test-provider\s+Test provider\tos-keyring\tsha256:[0-9a-f]{12}/);
 
   const json = await runCli(['auth', 'list', '--json'], { env });
   assert.equal(json.stdout.includes('sk-list-secret'), false);
@@ -245,9 +245,9 @@ test('auth logout removes the stored credential', async () => {
   const { directory, env } = await tempProfile();
   await writeProfile(directory, { baseUrl: 'http://127.0.0.1:9/v1', key: 'sk-logout-secret' });
 
-  const result = await runCli(['auth', 'logout', 'custom'], { env });
+  const result = await runCli(['auth', 'logout', 'test-provider'], { env });
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /Removed the OS-keyring credential for custom/);
+  assert.match(result.stdout, /Removed the OS-keyring credential for test-provider/);
 
   const list = await runCli(['auth', 'list'], { env });
   assert.match(list.stdout, /No credentials are stored/);
@@ -282,7 +282,7 @@ test('doctor reports the configured provider and the credential file permissions
   const report = JSON.parse(result.stdout);
   const provider = report.checks.find((check) => check.name === 'provider');
   assert.equal(provider.status, 'ok');
-  assert.match(provider.detail, /custom · OS keyring/);
+  assert.match(provider.detail, /test-provider · OS keyring/);
   const vault = report.checks.find((check) => check.name === 'credential-vault' || check.name === 'vault');
   if (vault) {
     assert.equal(vault.status, 'ok');

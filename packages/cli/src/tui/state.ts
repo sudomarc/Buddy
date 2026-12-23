@@ -19,11 +19,13 @@ export interface TuiState {
 }
 
 export function createTuiState(config: BuddyConfig, auth: AuthStore): TuiState {
+  const provider = config.provider ? resolveProviderDefinition(config, config.provider) : undefined;
+  const model = config.model ?? provider?.defaultModel;
   return {
     config,
     auth,
     ...(config.provider ? { providerId: config.provider } : {}),
-    ...(config.model ? { model: config.model } : {}),
+    ...(model ? { model } : {}),
     messages: [],
     editor: createEditorState(),
   };

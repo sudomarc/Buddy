@@ -3,6 +3,11 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.22 — 2026-12-23
+
+- **Official NVIDIA provider, `custom` retired:** `nvidia` joins the catalog (https://integrate.api.nvidia.com/v1, `NVIDIA_API_KEY`, default model `nvidia/nemotron-3.5-super-vl-120b-a12b`) in `buddy providers`, `/providers`, `/provider nvidia`, `/connect nvidia`, `/models` and `buddy auth login|list|logout nvidia`. A legacy `custom` config pointing at NVIDIA migrates automatically, model and vault credential included; a `custom` config pointing elsewhere returns to unconfigured with a clear notice, its entry and credential preserved and signalled, never silently dropped.
+- **Factory reset:** `buddy reset [--dry-run] [--yes] [--keep-local-ai]` erases all Buddy state (config, memory, journal, missions, connectors and consents, voice, paired devices, autonomy, daemon unit, CLI data, OS-vault credentials when accessible) after printing the exact paths and requiring the user to type RESET. The downloaded local-AI model is removed too unless `--keep-local-ai` is given. The installed package and files outside Buddy directories are never touched; symlinks are never followed.
+
 ## 0.7.21 — 2026-12-23
 
 - **Framed initiative (Palier 7):** `buddy initiative scan|list|rate|stats|config`. Scheduled check-ins run by the daemon, quiet hours with zero initiatives, per-topic propose/act modes, avoid list, more/less dial, dedupe against spam, detection of open tasks/goals/computer/daemon changes, honest useful-ratio measurement (target at least 2 of 3).
