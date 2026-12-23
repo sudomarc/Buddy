@@ -38,6 +38,8 @@ Commands:
   web        Fetch a page as untrusted data, screenshot proof
   shell      Run a shell command with explicit approval, journaled
   mission    Background missions: plan, run, resume, honest report
+  companion  Phone companion: pairing, approvals, sync, notifications
+  approval   Request a decision from your phone
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -291,4 +293,19 @@ Independent steps run in parallel, state is checkpointed after every
 batch, a blocker is journaled and the rest continues, budgets stop the
 mission cleanly, and the final report is verified/failed/blocked with
 proofs — never claims.`;
+}
+
+export function companionHelp(): string {
+  return `Usage:
+  buddy companion pair
+  buddy companion serve [--port 9940] [--host 127.0.0.1] [--cert cert.pem --key key.pem]
+  buddy companion devices | revoke <device-id>
+  buddy approval request "<action>" | list
+  buddy companion notify <result|decision|alert> <text>
+
+Installable low-data web companion for your phone: explicit pairing
+code, per-device token hashed at rest and revocable, approvals from
+the phone, notifications by type, offline queue synced idempotently,
+same tasks/memory/missions as the PC. Use --cert/--key for HTTPS
+encryption in transit; plain HTTP is for localhost/LAN only.`;
 }

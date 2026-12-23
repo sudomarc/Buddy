@@ -1,6 +1,6 @@
 {
   "name": "@buddy/mobile",
-  "version": "0.7.19",
+  "version": "0.7.20",
   "private": true,
   "description": "BUDDY Mobile Companion App",
   "type": "module",

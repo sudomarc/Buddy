@@ -21,6 +21,7 @@ import {
   voiceHelp,
   connectorHelp,
   missionHelp,
+  companionHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -61,6 +62,9 @@ import {
   formatMissionList, getMission, missionReport, planMission, readMissions,
   runMission, runMissionBackground,
 } from "./missions.js";
+import {
+  createPairingCode, notify, readCompanion, requestApproval, revokeDevice, serveCompanion,
+} from "./companion.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -273,6 +277,11 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
     case "mission": {
       if (helpRequested) { writeOut(missionHelp()); return 0; }
       return dispatchMission(rest);
+    }
+
+    case "companion": case "approval": {
+      if (helpRequested) { writeOut(companionHelp()); return 0; }
+      return dispatchCompanion(command, rest);
     }
     case "run": {
       if (helpRequested) {
@@ -661,6 +670,61 @@ async function dispatchMission(rest: readonly string[]): Promise<number> {
     return mission.status === "done" ? 0 : 1;
   }
   throw new UsageError(`Unknown mission action '${action}'. Run 'buddy mission --help'.`);
+}
+
+async function dispatchCompanion(command: string, rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "devices";
+  if (command === "approval") {
+    if (action === "request") {
+      const approval = await requestApproval(rest.slice(1).join(" ").trim(), process.env);
+      writeOut(`Approval requested: ${approval.id} — ${approval.action}. Decide it from your phone.`);
+      return 0;
+    }
+    const state = await readCompanion(process.env);
+    writeOut(state.approvals.length === 0 ? "No approvals." :
+      state.approvals.map((a) => `${a.id} [${a.status}] ${a.action}`).join("\n"));
+    return 0;
+  }
+  if (action === "pair") {
+    const code = await createPairingCode(process.env);
+    writeOut(`Pairing code (valid 10 minutes): ${code}`);
+    writeOut("Open the companion on your phone and enter this code.");
+    return 0;
+  }
+  if (action === "serve") {
+    const args = parseArgs(rest.slice(1), { value: ["port", "host", "cert", "key"] });
+    const port = Number(optionalValue(args, "port") ?? 9940);
+    const host = optionalValue(args, "host") ?? "127.0.0.1";
+    await serveCompanion({
+      port, host,
+      ...(optionalValue(args, "cert") ? { certPath: optionalValue(args, "cert") } : {}),
+      ...(optionalValue(args, "key") ? { keyPath: optionalValue(args, "key") } : {}),
+    }, process.env);
+    writeOut(`Buddy companion listening on ${optionalValue(args, "cert") ? "https" : "http"}://${host}:${port}`);
+    if (!optionalValue(args, "cert") && host !== "127.0.0.1") {
+      writeErr("Warning: plain HTTP on a network address. Use --cert/--key for encryption in transit.");
+    }
+    await new Promise(() => undefined);
+    return 0;
+  }
+  if (action === "devices") {
+    const state = await readCompanion(process.env);
+    writeOut(state.devices.length === 0 ? "No paired devices. Run: buddy companion pair" :
+      state.devices.map((d) => `${d.id}  ${d.name}  paired ${d.pairedAt}${d.revoked ? "  REVOKED" : ""}`).join("\n"));
+    return 0;
+  }
+  if (action === "revoke") {
+    await revokeDevice(rest[1] ?? "", process.env);
+    writeOut(`Device revoked: ${rest[1]}`);
+    return 0;
+  }
+  if (action === "notify") {
+    const type = rest[1] as "result" | "decision" | "alert";
+    const sent = await notify(type, rest.slice(2).join(" "), process.env);
+    writeOut(sent ? "Notification queued." : `Notifications of type ${type} are disabled.`);
+    return 0;
+  }
+  throw new UsageError(`Unknown companion action '${action}'. Run 'buddy companion --help'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
