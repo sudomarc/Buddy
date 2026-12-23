@@ -385,6 +385,16 @@ export async function runDaemonWorker(env = process.env): Promise<number> {
   const tickMs = Number(env.BUDDY_DAEMON_TICK_MS ?? 5000);
   await mkdir(configDir(env), { recursive: true });
   await appendJournal({ action: "daemon worker", result: `started (pid ${process.pid})` }, env);
+  // Survive restarts: missions left running by a crash resume here.
+  try {
+    const { readMissions, runMission } = await import("./missions.js");
+    for (const mission of await readMissions(env)) {
+      if (mission.status === "running") {
+        await appendJournal({ action: "mission resume", result: mission.id, proof: mission.id }, env);
+        void runMission(mission.id, env).catch(() => undefined);
+      }
+    }
+  } catch { /* missions are optional */ }
   let stopping = false;
   process.on("SIGTERM", () => { stopping = true; });
   process.on("SIGINT", () => { stopping = true; });

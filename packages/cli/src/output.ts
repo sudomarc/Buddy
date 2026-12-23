@@ -37,6 +37,7 @@ Commands:
   github     Issues and pull requests on your repositories
   web        Fetch a page as untrusted data, screenshot proof
   shell      Run a shell command with explicit approval, journaled
+  mission    Background missions: plan, run, resume, honest report
   run        Send a prompt to an OpenAI-compatible provider
   doctor     Check the local runtime and optional desktop capabilities
   demo       Run a deterministic local agent loop (no network, no API key)
@@ -274,4 +275,20 @@ Each connector needs its own consent and can be revoked individually.
 Tokens live in the vault and are never printed. Mail is drafted, never
 sent, unless you explicitly approve sending that draft. External
 content is treated as untrusted data, never as instructions.`;
+}
+
+export function missionHelp(): string {
+  return `Usage:
+  buddy mission plan "<goal>" [--step "shell:<cmd>"] [--step "prompt:<text>"]
+                              [--step brief] [--step analyze] [--step "memory:<query>"]
+                              [--sequential] [--budget-minutes N] [--budget-steps N]
+  buddy mission list | show <id> | report <id>
+  buddy mission run <id> [--background]
+  buddy mission resume <id>
+
+Steps, dependencies and success criteria are written before running.
+Independent steps run in parallel, state is checkpointed after every
+batch, a blocker is journaled and the rest continues, budgets stop the
+mission cleanly, and the final report is verified/failed/blocked with
+proofs — never claims.`;
 }

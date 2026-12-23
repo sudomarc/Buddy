@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal", "memory", "voice", "speak", "listen", "connector", "mail", "calendar", "github", "web", "shell", "mission"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -108,3 +108,6 @@ check("voice status", ["voice", "status"], (out) =>
 
 check("connector list", ["connector", "list"], (out) =>
   /mail:/.test(out) ? undefined : "connector list does not report connectors");
+
+check("mission list", ["mission", "list"], (out) =>
+  out.trim().length > 0 ? undefined : "mission list printed nothing");
