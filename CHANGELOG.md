@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.15 — 2026-12-23
+
+- **Presence (Palier 1):** `buddy daemon install --yes [--brief-time HH:MM]` installs a background daemon (systemd user service when available, supervised process otherwise) after one clear consent, revocable with `buddy daemon uninstall` or `buddy autonomy off`. The supervisor restarts the worker after a crash. `buddy status`, `buddy journal`, `buddy brief` and `buddy task add|list|done` are real commands; the daemon generates the morning brief at the configured time and journals every action with its proof.
+
 ## 0.7.14 — 2026-12-23
 
 - **Release pipeline repair:** the v0.7.13 tag already existed on an orphan auto-bump commit from 2026-12-20 that never reached main, and a duplicated unreachable block in the Release workflow made the version-changed path fail before tagging. The duplicate block is removed and the release ships as 0.7.14, tagged on the merge commit. The 0.7.13 entry below describes the same Palier 0 content.

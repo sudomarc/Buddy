@@ -40,7 +40,7 @@ function run(args) {
   const result = spawnSync(command[0], [...command.slice(1), ...args], {
     encoding: "utf8",
     timeout: 60_000,
-    env: { ...process.env, BUDDY_DATA_DIR: process.env.BUDDY_DATA_DIR ?? "/tmp/buddy-announced-commands-check" },
+    env: { ...process.env, BUDDY_CONFIG_DIR: process.env.BUDDY_CONFIG_DIR ?? "/tmp/buddy-announced-commands-check/config", BUDDY_DATA_DIR: process.env.BUDDY_DATA_DIR ?? "/tmp/buddy-announced-commands-check" },
   });
   return {
     status: result.status,
@@ -76,7 +76,7 @@ check("--version", ["--version"], (out) => {
 });
 
 check("--help lists announced commands", ["--help"], (out) => {
-  for (const name of ["analyze", "local-ai"]) {
+  for (const name of ["analyze", "local-ai", "daemon", "status", "brief", "journal"]) {
     if (!new RegExp(`^\\s+${name}\\s`, "m").test(out)) return `help does not list '${name}'`;
   }
   return undefined;
@@ -93,3 +93,9 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log("\nOK: shipped CLI contains the announced commands (analyze, local-ai status, version).");
+
+check("daemon --help", ["daemon", "--help"], (out) =>
+  /buddy daemon install/.test(out) ? undefined : "daemon help does not describe install");
+
+check("journal", ["journal"], (out) =>
+  out.trim().length > 0 ? undefined : "journal printed nothing");
