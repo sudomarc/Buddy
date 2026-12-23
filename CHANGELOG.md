@@ -3,6 +3,10 @@
 All notable changes to BUDDY are recorded here. A change is only listed when the
 implementation and its verification exist.
 
+## 0.7.19 — 2026-12-23
+
+- **Background autonomy (Palier 5):** `buddy mission plan|list|show|run|resume|report`. Steps, dependencies and success criteria written before running; independent steps in parallel; state checkpointed after every batch; blockers journaled and the rest continues; time/step budgets stop cleanly; missions left running by a crash resume on daemon start; final report is verified/failed/blocked with proofs (exit codes, output hashes), never claims.
+
 ## 0.7.18 — 2026-12-23
 
 - **Connected hands (Palier 4):** per-account connectors (mail, calendar, tasks, GitHub, messages webhook) with separate consent, individual revocation, tokens in the vault and never printed. `buddy mail list|draft|send-draft` (draft first, sending needs explicit approval), `buddy calendar list|slot|add`, `buddy github issues|pr`, `buddy web fetch|shot`, `buddy shell --yes` with hard denylist. External content is wrapped as untrusted data, never instructions. Every action journaled.

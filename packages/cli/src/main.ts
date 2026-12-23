@@ -20,6 +20,7 @@ import {
   memoryHelp,
   voiceHelp,
   connectorHelp,
+  missionHelp,
   providersHelp,
   runHelp,
   tuiHelp,
@@ -56,6 +57,10 @@ import {
   mailSendDraft, remoteTasks, shellRun, webFetch, webScreenshot,
   type ConnectorId,
 } from "./connectors.js";
+import {
+  formatMissionList, getMission, missionReport, planMission, readMissions,
+  runMission, runMissionBackground,
+} from "./missions.js";
 import { CLI_VERSION } from "./version.js";
 
 async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<number> {
@@ -263,6 +268,11 @@ async function dispatch(argv: readonly string[], signal: AbortSignal): Promise<n
       if (!commandText) throw new UsageError("shell requires a command.");
       writeOut(await shellRun(commandText, args.switches.has("yes"), process.env));
       return 0;
+    }
+
+    case "mission": {
+      if (helpRequested) { writeOut(missionHelp()); return 0; }
+      return dispatchMission(rest);
     }
     case "run": {
       if (helpRequested) {
@@ -603,6 +613,54 @@ async function dispatchConnectors(command: string, rest: readonly string[]): Pro
     throw new UsageError("Use: buddy web fetch|shot");
   }
   throw new UsageError(`Unknown command '${command}'.`);
+}
+
+async function dispatchMission(rest: readonly string[]): Promise<number> {
+  const action = rest[0] ?? "list";
+  if (action === "list") { writeOut(formatMissionList(await readMissions(process.env))); return 0; }
+  if (action === "plan") {
+    const steps: string[] = [];
+    const positional: string[] = [];
+    let sequential = false, budgetMinutes: number | undefined, budgetSteps: number | undefined;
+    for (let i = 1; i < rest.length; i++) {
+      const token = rest[i]!;
+      if (token === "--step") steps.push(rest[++i] ?? "");
+      else if (token === "--sequential") sequential = true;
+      else if (token === "--budget-minutes") budgetMinutes = Number(rest[++i]);
+      else if (token === "--budget-steps") budgetSteps = Number(rest[++i]);
+      else positional.push(token);
+    }
+    const goal = positional.join(" ").trim();
+    if (!goal) throw new UsageError("mission plan requires a goal.");
+    const mission = await planMission(goal, steps, {
+      sequential,
+      ...(budgetMinutes ? { budgetMinutes } : {}),
+      ...(budgetSteps ? { budgetSteps } : {}),
+    }, process.env);
+    writeOut(missionReport(mission));
+    writeOut(`Run it: buddy mission run ${mission.id} [--background]`);
+    return 0;
+  }
+  if (action === "show" || action === "report") {
+    writeOut(missionReport(await getMission(rest[1] ?? "", process.env)));
+    return 0;
+  }
+  if (action === "run" || action === "resume") {
+    const id = rest[1] ?? "";
+    if (rest.includes("--background")) {
+      const pid = await runMissionBackground(id, process.env);
+      writeOut(`Mission ${id} running in background (worker pid ${pid}). Check: buddy mission show ${id}`);
+      return 0;
+    }
+    const mission = await runMission(id, process.env);
+    writeOut(mission.report ?? missionReport(mission));
+    return mission.status === "done" ? 0 : 1;
+  }
+  if (action === "worker") {
+    const mission = await runMission(rest[1] ?? "", process.env);
+    return mission.status === "done" ? 0 : 1;
+  }
+  throw new UsageError(`Unknown mission action '${action}'. Run 'buddy mission --help'.`);
 }
 
 async function ensureLocalAiProvider(providerId?: string): Promise<void> {
