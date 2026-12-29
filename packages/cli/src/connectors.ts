@@ -127,6 +127,7 @@ async function api(
   const { state, token } = await requireConnector(id, env);
   const response = await fetch(`${state.baseUrl}${path}`, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(30_000),
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -286,9 +287,12 @@ export async function webFetch(url: string, env = process.env): Promise<string> 
   if (parsed.protocol !== "https:" && parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
     throw new Error("web fetch requires https (http allowed only for localhost).");
   }
-  const response = await fetch(url, { headers: { "User-Agent": "Buddy/1.0" } });
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Buddy/1.0" },
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!response.ok) throw new Error(`Fetch failed: HTTP ${response.status}`);
-  const text = await response.text();
+  const text = await readTextCapped(response, 1024 * 1024);
   await appendJournal({ action: "web fetch", result: `${parsed.host}${parsed.pathname}` }, env);
   return wrapUntrusted(url, text);
 }
@@ -321,4 +325,23 @@ export async function shellRun(command: string, yes: boolean, env = process.env)
     result: `exit ${r.status ?? "signal"}, command length ${command.length} (text not journaled)`,
   }, env);
   return `${r.stdout ?? ""}${r.stderr ? `\n[stderr]\n${r.stderr}` : ""}\n[exit ${r.status ?? "signal"}]`.trim();
+}
+
+/** Reads a response body with a hard byte cap so a huge page cannot exhaust memory. */
+async function readTextCapped(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("Fetch refused: response exceeds " + maxBytes + " bytes.");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
