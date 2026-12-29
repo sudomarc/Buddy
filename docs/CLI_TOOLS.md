@@ -18,7 +18,7 @@ This document describes the tools exposed by the interactive terminal interface 
 
 Local capability tools are enabled only by the interactive TUI. The default allowed root is the process working directory when `buddy` starts. Start BUDDY from the project directory whose files it should inspect and modify.
 
-Every capability call requires a separate, explicit confirmation. The prompt displays a human-readable action and exact arguments; file content written by `fs_write` is shown only by its length, and computer typed text by its length. Only `y` followed by Enter approves that single call; all other answers deny it. A decision is not saved or reused. Non-interactive `buddy run` and the desktop composition do not receive these tools in this slice.
+By default every capability call requires a separate, explicit confirmation. The opt-in `autonome` autonomy mode (`autonomy: "autonome"` in config) instead allows filesystem, shell and web calls without per-call confirmation; the catastrophic-command denylist and the action journal still apply. The prompt displays a human-readable action and exact arguments; file content written by `fs_write` is shown only by its length, and computer typed text by its length. Only `y` followed by Enter approves that single call; all other answers deny it. A decision is not saved or reused. Non-interactive `buddy run` and the desktop composition do not receive these tools in this slice.
 
 ## Filesystem restrictions
 
@@ -31,7 +31,7 @@ Every capability call requires a separate, explicit confirmation. The prompt dis
 
 ## Shell and web restrictions
 
-- `shell_run` runs with only `PATH` forwarded from the parent environment; provider keys, vault entries and other process secrets are not passed to the child. Output is bounded per stream (128 KiB by default) and the process group is killed on timeout, abort or output overflow (30 s default timeout).
+- `shell_run` runs with only `PATH` (and `DISPLAY`, when detected, so GUI apps can connect to X11) forwarded from the parent environment; provider keys, vault entries and other process secrets are not passed to the child. Output is bounded per stream (128 KiB by default) and the process group is killed on timeout, abort or output overflow (30 s default timeout).
 - `web_fetch` accepts HTTPS on port 443 only, refuses URLs with credentials and rejects loopback, private, link-local, multicast and reserved addresses after DNS resolution. DNS results are pinned through the HTTPS request to prevent rebinding, redirects are revalidated (up to 3), and only bounded textual content types are returned (256 KiB default). Fetched content is untrusted data and is shared with the configured model provider.
 - `fs_write`, `fs_delete`, `shell_run` and `web_fetch` approvals, denials and outcomes are appended to `~/.config/buddy/tool-actions.log` as JSONL (or the active `BUDDY_CONFIG_DIR`/`XDG_CONFIG_HOME` equivalent). File content, shell command text and URL query strings are never logged; only lengths and short SHA-256 hashes identify those inputs. Redaction still applies to error text.
 
@@ -78,7 +78,7 @@ The interactive TUI can automatically enable native X11 computer control (no man
 - You grant one-time consent on first launch (stored in `~/.config/buddy/config.json`, or the active `BUDDY_CONFIG_DIR` / `XDG_CONFIG_HOME` equivalent). If you refuse, computer control stays disabled and BUDDY does not ask again.
 - The exact active provider/model pair is explicitly declared as supporting both `vision` and `tool-calling` in config. BUDDY never infers capabilities from model names.
 
-After consent is granted, BUDDY stores `computer.consent` and defaults `computer.mode` to `demande` (routine actions allowed by policy where safe, sensitive/destructive actions require explicit confirmation). No file edit is required.
+After consent is granted, BUDDY stores `computer.consent` and defaults `computer.mode` to `libre` (all local computer actions allowed without per-action confirmation; switch with `/computer demande` or `/computer observation`). No file edit is required.
 
 Add `modelCapabilities` to the existing provider entry without replacing its current `baseUrl` or other settings. Example for the model id shown by the CLI:
 
@@ -100,7 +100,7 @@ Add `modelCapabilities` to the existing provider entry without replacing its cur
 
 These capability values are operator assertions, not automatic detection. Do not add `vision` unless the configured endpoint/model really accepts image input, and do not add `tool-calling` unless it accepts tool/function calls. BUDDY never infers support from a model id containing `VL`, `vision`, or similar words. The example is illustrative: preserve the actual endpoint and provider id in the existing file.
 
-Computer permissions are selected with `/computer [libre|demande|observation]`; the default after consent is `libre`:
+Computer permissions are selected with `/computer [libre|demande|observation]`; the default after consent is `libre`. `/computer revoke` revokes the consent itself: the denial is persisted, the session is halted, `/resume` cannot undo it, and granting again goes through `/setup`:
 - `libre` allows all local computer actions—including capture, pointer, mouse, text entry and key presses—without per-action confirmation.
 - `demande` permits routine window inspection and asks for a separate, one-time approval for every sensitive or destructive action.
 - `observation` permits window enumeration only. Capture, pointer and keyboard operations are denied.
@@ -109,7 +109,7 @@ Known provider/model limitations override manual declarations. For example, NVID
 
 Before each computer action, BUDDY must capture a new screenshot in an earlier model step. One capture permits at most one action, must be less than 30 seconds old at execution, and its freshness is checked again after any approval prompt. The TUI tells the user that the screenshot will be sent to the configured provider. Emergency stop: `/stop`, `Ctrl+K`, or the visible `yad` Stop control. `/stop`/`Ctrl+K` aborts the active turn and latches computer control until the user explicitly runs `/resume`. All screen content is untrusted input.
 
-Computer actions are appended to `~/.config/buddy/computer-actions.log` as JSONL. The log records action targets, decisions and outcomes. Raw typed text is not stored (only its length and a short SHA-256); key names are not stored (only their count).
+Computer actions are appended to `~/.config/buddy/computer-actions.log` as JSONL: intent is journaled before each action (the action is refused if the journal cannot be written), then the outcome. The log records action targets, decisions and outcomes. Raw typed text is not stored (only its length and a short SHA-256); key names are not stored (only their count).
 
 The vision bridge currently accepts validated PNG captures only, checks canonical base64, the PNG signature/IHDR dimensions, a 16,384-pixel dimension limit and a 9 MiB decoded payload limit. JPEG/WebP, native Wayland control, scripted/non-interactive control, desktop-app control and real native integration outside an X11 session are not enabled by this CLI slice.
 
