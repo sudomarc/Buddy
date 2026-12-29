@@ -19,7 +19,8 @@ is claimed. What exists today, in the published CLI:
   `yad` control banner and a latching emergency stop. Consent is given once;
   the `autonome` autonomy mode then allows capability tools without per-action
   confirmation, while a hard denylist still blocks catastrophic shell
-  commands and every action is journaled. See `docs/COMPUTER_ENGINE.md`.
+  commands and every action is journaled. Consent is revocable at any time
+  with `/computer revoke` (persisted; `/resume` cannot undo it). See `docs/COMPUTER_ENGINE.md`.
 - **`buddy analyze`**: a read-only report on your computer — disk, memory,
   load, failed user services, Git repositories with uncommitted changes, top
   processes — with suggested actions. It never changes anything itself.
@@ -39,13 +40,7 @@ is claimed. What exists today, in the published CLI:
 
 `@buddy/cli` provides the installable product surface. `buddy` starts the interactive terminal interface: a conversational agent loop with a line editor, streamed replies, arrow-key provider and model pickers, and hidden API-key entry. The same management is available without a terminal through `buddy auth login|list|logout`, `buddy providers`, `buddy models`, `buddy analyze`, `buddy local-ai` and `buddy run`. On Linux, provider keys are stored through the desktop Secret Service using `secret-tool` (provided by `libsecret-tools`); the keyring must be running and unlocked. New keys are never written to a plaintext credential file; legacy `auth.json` is migration input only. Keys are never printed and are shown only as a short sha256 fingerprint.
 
-The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: the current release is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [GitHub releases page](https://github.com/sudomarc/Buddy/releases). Every published package is checked in CI to contain the commands the release announces (`buddy analyze`, `buddy daemon install --yes   # presence daemon + morning brief (revocable)
-buddy status                 # daemon state, last activity, next brief
-buddy brief                  # generate the morning brief now
-buddy journal                # readable action journal
-buddy memory add "Lives in Conakry"  # living memory, encrypted at rest
-buddy memory profile          # everything Buddy remembers, editable
-buddy local-ai status`, the exact version). See `docs/RELEASING.md` for the exact procedure and current limits.
+The CLI is packaged as a self-contained Linux amd64 Debian package; Node.js 22 is embedded, so Debian 13's Node 20 does not matter. A signed package, APT repository and product site are published from this repository: the current release is available from <https://sudomarc.github.io/Buddy> after adding the repository, and on the [GitHub releases page](https://github.com/sudomarc/Buddy/releases). Every published package is checked before release to contain the announced commands (`buddy analyze`, `buddy daemon install --yes`, `buddy status`, `buddy brief`, `buddy journal`, `buddy memory`, `buddy local-ai status`) at the exact version. See `docs/RELEASING.md` for the exact procedure and current limits.
 
 ## Requirements
 

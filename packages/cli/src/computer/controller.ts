@@ -79,6 +79,14 @@ export class GuardedComputerController implements ComputerController {
       await this.record({ ...base, decision: "stopped", outcome: "not-run", error: "Global stop is active." });
       throw new Error("Computer control is stopped. Use /computer resume to re-enable it.");
     }
+    // Journal the intent first and fail closed: consent was given on the
+    // promise that every action is journaled, so an unwritable journal
+    // must stop the action instead of letting it run unrecorded.
+    try {
+      await this.log.record({ ...base, decision: "executed", outcome: "not-run", reason: "tool call journaled before execution" });
+    } catch {
+      throw new Error("Computer action refused: the local action journal could not be written.");
+    }
     try {
       const result = await action();
       await this.record({ ...base, decision: "executed", outcome: "ok" });

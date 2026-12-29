@@ -71,7 +71,7 @@ export const COMMAND_HELP: Array<{ command: string; description: string }> = [
   { command: "/clear", description: "Clear the conversation" },
   { command: "/setup", description: "Configure model capabilities, computer consent and mode interactively" },
   { command: "/local-ai [setup|status|start|stop]", description: "Install and manage the local llama.cpp model" },
-  { command: "/computer [mode]", description: "Show or set computer control mode: libre, demande, observation" },
+  { command: "/computer [mode|revoke]", description: "Show or set computer control mode (libre, demande, observation), or revoke consent" },
   { command: "/stop", description: "Emergency stop: halt computer control and the running turn" },
   { command: "/resume", description: "Re-enable computer control after /stop" },
   { command: "Ctrl+K", description: "Emergency stop shortcut (same as /stop)" },
@@ -725,17 +725,48 @@ async function setComputerMode(context: CommandContext, argument: string): Promi
   if (argument.length === 0) {
     io.output.write(`${io.styler.accent(`Mode de contrôle : ${current} — ${MODE_DESCRIPTIONS[current]}`)}\n`);
     io.output.write(`${io.styler.muted("Consentement : " + consentStatus + ". Choisis : " + COMPUTER_MODES.join(", ") + ".")}\n`);
-    io.output.write(`${io.styler.muted("Arrêt d'urgence : /stop ou Ctrl+K.")}\n`);
+    io.output.write(`${io.styler.muted("Arrêt d'urgence : /stop ou Ctrl+K. Révoquer le consentement : /computer revoke.")}\n`);
+    return;
+  }
+  if (argument === "revoke" || argument === "revoquer" || argument === "révoquer") {
+    await revokeComputerConsent(context);
     return;
   }
   if (!isComputerMode(argument)) {
-    io.output.write(`${io.styler.danger("Mode inconnu '" + argument + "'.")} ${io.styler.muted("Choisis : " + COMPUTER_MODES.join(", ") + ".")}\n`);
+    io.output.write(`${io.styler.danger("Mode inconnu '" + argument + "'.")} ${io.styler.muted("Choisis : " + COMPUTER_MODES.join(", ") + ", ou revoke pour révoquer le consentement.")}\n`);
     return;
   }
   state.config = { ...state.config, computer: { ...state.config.computer, mode: argument } };
   await context.persist();
   if (context.computer) context.computer.mode = argument;
   io.output.write(`${io.styler.accent(`Mode de contrôle réglé sur ${argument} — ${MODE_DESCRIPTIONS[argument]}.`)}\n`);
+}
+
+/**
+ * Revokes the one-time computer consent: persists the denial first (so the
+ * next launch stays disabled), then latches the session stop. /resume and
+ * the agent loop both re-check consent, so revocation cannot be undone
+ * in-session; granting again goes through /setup.
+ */
+async function revokeComputerConsent(context: CommandContext): Promise<void> {
+  const { io, state, env } = context;
+  if (!isComputerConsentGranted(state.config)) {
+    io.output.write(`${io.styler.muted("Consentement déjà non accordé : le contrôle de l'ordinateur est désactivé.")}\n`);
+    return;
+  }
+  state.config = applyComputerConsentDecision(state.config, false);
+  await context.persist();
+  context.computer?.halt("Computer consent revoked by the user with /computer revoke.");
+  const log = new ComputerActionLog(computerLogPath(env));
+  await log.record({
+    timestamp: state.config.computer?.consent?.decidedAt ?? new Date().toISOString(),
+    tool: "computer_consent",
+    target: "x11-local",
+    reason: "consent revoked",
+    decision: "denied",
+    outcome: "not-run",
+  }).catch(() => undefined);
+  io.output.write(`${io.styler.mineral("Consentement révoqué.")} ${io.styler.muted("Contrôle de l'ordinateur désactivé, y compris au prochain lancement. Relance /setup pour le réaccorder.")}\n`);
 }
 
 function stopComputer(context: CommandContext): void {
@@ -750,6 +781,10 @@ function stopComputer(context: CommandContext): void {
 
 function resumeComputer(context: CommandContext): void {
   const { io, computer } = context;
+  if (!isComputerConsentGranted(context.state.config)) {
+    io.output.write(`${io.styler.danger("Consentement non accordé : relance /setup pour autoriser le contrôle de l'ordinateur.")}\n`);
+    return;
+  }
   if (!computer) {
     io.output.write(`${io.styler.muted("Computer control is not active.")}\n`);
     return;
