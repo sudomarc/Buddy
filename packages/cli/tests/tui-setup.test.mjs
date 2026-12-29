@@ -179,3 +179,32 @@ test("/setup on non-interactive io does not prompt", async () => {
   assert.equal(config.providers, undefined);
   await rm(configDir, { recursive: true, force: true });
 });
+
+test("/computer revoke persists denial, halts the session and blocks /resume", async () => {
+  const { env, configDir } = await makeFakeX11Env();
+  const output = { value: "" };
+  const io = makeIo(new EventEmitter(), output);
+  const state = {
+    config: {
+      version: 1, provider: "nvidia", model: MODEL,
+      providers: { nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1" } },
+      computer: { mode: "libre", consent: { status: "granted", decidedAt: "2026-01-01T00:00:00.000Z", version: 1, scope: "x11-local" } },
+    },
+    auth: { version: 1, accounts: {} }, providerId: "nvidia", model: MODEL,
+    messages: [], editor: { buffer: "", cursor: 0 },
+  };
+  let halted = 0; let resumed = 0;
+  const context = {
+    state, io, env,
+    persist: async () => { await writeConfig(state.config, env); },
+    computer: { mode: "libre", halt: () => { halted += 1; }, resume: () => { resumed += 1; } },
+  };
+  await handleCommand("/computer revoke", context);
+  assert.equal((await readConfig(env)).computer.consent.status, "denied");
+  assert.equal(halted, 1);
+  assert.match(output.value, /Consentement révoqué/);
+  await handleCommand("/resume", context);
+  assert.equal(resumed, 0, "resume must not undo a revocation");
+  await rm(configDir, { recursive: true, force: true });
+  io.keys.close();
+});

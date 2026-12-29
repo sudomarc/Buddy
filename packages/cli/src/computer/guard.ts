@@ -49,7 +49,7 @@ function sha256Short(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 12);
 }
 
-/** Appends one JSON line per computer action. Failures to log never run the action silently. */
+/** Appends one JSON line per computer action. Callers journal intent before acting and fail closed if this throws. */
 export class ComputerActionLog {
   constructor(private readonly path: string) {}
 
@@ -63,7 +63,8 @@ export class ComputerActionLog {
 /** Removes obvious secret-looking fragments from error text before it reaches the log. */
 export function redact(text: string): string {
   return text
-    .replace(/(sk-|ghp_|xox[bp]-|AKIA)[A-Za-z0-9_-]{6,}/g, "[redacted]")
+    .replace(/(nvapi-|sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza|glpat-|hf_)[A-Za-z0-9_-]{6,}/g, "[redacted]")
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
     .replace(/(password|passwd|token|secret|api[_-]?key)\s*[:=]\s*\S+/gi, "$1=[redacted]")
     .slice(0, 500);
 }

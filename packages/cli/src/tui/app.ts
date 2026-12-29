@@ -130,7 +130,7 @@ export async function runTui(options: TuiOptions): Promise<number> {
           outcome: "not-run",
         }).catch(() => undefined);
         if (!granted) {
-          output.write(styler.muted("Computer control disabled. You can change this later by removing computer.consent from config.") + "\n");
+          output.write(styler.muted("Computer control disabled. Run /setup later to grant it.") + "\n");
         }
       }
 
@@ -153,7 +153,14 @@ export async function runTui(options: TuiOptions): Promise<number> {
               (reason) => { for (const turn of activeTurns) turn.abort(new Error(reason)); },
             );
             output.write(styler.mineral("Native X11 computer control enabled (mode: " + context.computer.mode + ").") + "\n");
-            output.write(styler.muted("Sensitive/destructive actions require confirmation. Emergency stop: /stop or Ctrl+K.") + "\n");
+            output.write(styler.muted(
+              (context.computer.mode === "libre"
+                ? "Mode libre : actions sans confirmation action par action. "
+                : context.computer.mode === "demande"
+                  ? "Mode demande : confirmation avant chaque action sensible ou destructive. "
+                  : "Mode observation : liste des fenêtres seulement. ")
+              + "Arrêt d'urgence : /stop ou Ctrl+K. Révoquer : /computer revoke.",
+            ) + "\n");
             const provider = activeProvider(state);
             const support = getComputerModelSupport(provider, state.model);
             if (state.model && provider && !support.ok) {
@@ -345,6 +352,7 @@ async function runTurn(
   }
   const computerEnabled = computerController !== undefined
     && !computerStopped
+    && isComputerConsentGranted(state.config)
     && computerSupport.ok;
   const systemPrompt = SYSTEM_PROMPT
     + (reader !== undefined

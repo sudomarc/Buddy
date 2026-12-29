@@ -163,11 +163,13 @@ test("journal records every action with action, target, reason and timestamp", a
     await guarded.focusWindow("win-42", ctx);
 
     const lines = (await readFile(join(dir, "computer-actions.log"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-    assert.equal(lines.length, 2);
+    // Intent is journaled before each action, outcome after: 2 actions, 4 lines.
+    assert.equal(lines.length, 4);
     assert.equal(lines[0].tool, "computer_move_pointer");
     assert.equal(lines[0].target, "(10,20)");
     assert.equal(lines[0].decision, "executed");
-    assert.equal(lines[0].outcome, "ok");
+    assert.equal(lines[0].outcome, "not-run");
+    assert.equal(lines[1].outcome, "ok");
     assert.ok(!Number.isNaN(Date.parse(lines[0].timestamp)));
     assert.equal(typeof lines[0].reason, "string");
   } finally {
@@ -210,6 +212,16 @@ test("journal records refused actions after a stop", async () => {
 test("redaction removes secret-looking fragments from error text", () => {
   assert.ok(!redact("failed with password=abc123").includes("abc123"));
   assert.ok(!redact("key sk-ABCDEFGHIJKL leaked").includes("sk-ABCDEFGHIJKL"));
+  assert.ok(!redact("key nvapi-ABCDEFGHIJKLMNOP leaked").includes("nvapi-ABCDEFGHIJKLMNOP"));
+  assert.ok(!redact("Authorization: Bearer abcdefghijklmnop").includes("abcdefghijklmnop"));
+});
+
+test("action is refused when the journal cannot be written (fail closed)", async () => {
+  const native = fakeController();
+  const brokenLog = { record: async () => { throw new Error("disk full"); } };
+  const guarded = new GuardedComputerController(native, new GlobalStop(), brokenLog);
+  await assert.rejects(guarded.clickPointer("left", 1, ctx), /journal/);
+  assert.equal(native.calls.filter((c) => c.name === "click").length, 0, "no unjournaled action");
 });
 
 test("describeTarget never returns typed text", () => {
